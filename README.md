@@ -33,7 +33,7 @@ Full KPI definitions: [KPI.md](KPI.md). Latest before/after results: [docs/eval_
 | Median / slowest response time | 4.34 s / 13.16 s (target: median ≤ 10 s) | LLM mode benchmark, 2026-12-04 | same |
 | Benchmark, offline fallback | 38 of 38; 0 of 177 listed course IDs wrong | Offline rule mode, 2026-12-04 | [docs/benchmark_system2_offline.md](docs/benchmark_system2_offline.md) |
 | Failure cases, offline fallback | 9 of 9 | Offline rule mode, 2026-12-04 | [docs/eval_system2_offline.md](docs/eval_system2_offline.md) |
-| Automated checks (fake LLM, no API key) | 70 of 70 | 2026-12-04 | `tests/test_system2.py` |
+| Automated checks (fake LLM, no API key) | 72 of 72 | 2026-12-04 | `tests/test_system2.py` |
 
 The first LLM-mode benchmark run on 2026-12-04 scored 36 of 38; the two failures and their fixes are in [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The slowest answers are the ones where the Verifier blocked a draft and the Answer agent rewrote it.
 
@@ -101,7 +101,7 @@ Other commands (run from the project root):
 
 ```bash
 python src/pipeline.py "推薦 3 學分以上的選修課"   # one question, with the full trace
-python tests/test_system2.py                        # 70 automated checks, no API key needed
+python tests/test_system2.py                        # 72 automated checks, no API key needed
 python src/eval_system2.py                          # before/after report → docs/eval_system2.md
 python src/benchmark_system2.py                     # 38-question benchmark → docs/benchmark_system2.md
 python src/tune_search.py                           # vector threshold calibration (needs API key)

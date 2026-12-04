@@ -155,7 +155,7 @@ The first LLM-mode run of `src/benchmark_system2.py` scored **36 of 38**. No lis
 | F8 | 「有哪些全英文授課的課程？」 | 55 courses | `filter_courses(language=全英文, dept=英文)` → 3 courses of the English department | 英文 in 全英文 matched the department 英文, and grounding accepted it because it appears in the question | `match_terms` and argument grounding ignore department names that only appear inside a teaching-language phrase (全英文, 英文授課); 「英文系…」 still works |
 | T6 | 「哪些課有期末報告？」 | 67 courses mention it in the outline | `check_assessment(期末報告, has)` → 0 → 「查無資料」 | The official assessment list has no item called 期末報告 (it uses 書面報告), so a correct-looking tool call returned nothing | When the keyword is not an item in the list, `check_assessment` searches the outline text for "has" (and says so), and returns 「查無資料」 for "lacks" instead of claiming every course |
 
-The T6 "lacks" case was the same pattern as the garbled 期末见 on 2026-11-27: asking the assessment list for an item it never contains makes "lacks" true for every course. Test 20 in `tests/test_system2.py` replays both failures (70 of 70 checks pass). Re-run after the fix: **38 of 38**, 0 of 175 listed course IDs wrong, median 4.34 s, slowest 13.16 s, 19 drafts blocked by the Verifier. Report: `docs/benchmark_system2.md`.
+The T6 "lacks" case was the same pattern as the garbled 期末见 on 2026-11-27: asking the assessment list for an item it never contains makes "lacks" true for every course. Test 20 in `tests/test_system2.py` replays both failures (72 of 72 checks pass). Re-run after the fix: **38 of 38**, 0 of 175 listed course IDs wrong, median 4.34 s, slowest 13.16 s, 19 drafts blocked by the Verifier. Report: `docs/benchmark_system2.md`.
 
 ## Reflection
 

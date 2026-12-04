@@ -40,7 +40,15 @@ html, body, [class*="css"], .stMarkdown, input, textarea, button {{
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
 }}
 .stApp {{ background: #f4f5f8; }}
-[data-testid="stAppDeployButton"] {{ display: none; }}
+[data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {{ display: none; }}
+.st-key-lang_pick {{ margin-left: auto; }}
+[data-testid="stPopover"] button {{ border: none; background: transparent; font-size: 1.2rem; padding: 0 8px; }}
+[data-testid="stPopover"] button svg {{ display: none; }}
+.menu-link {{ display: block; text-align: center; padding: 6px 0; color: #1b2a4a !important;
+  text-decoration: none !important; border: 1px solid #d6dbe4; border-radius: 8px; font-size: .9rem; }}
+.menu-link:hover {{ background: #eef2f9; }}
+[data-testid="stPopoverBody"] hr {{ margin: 10px 0; }}
+.menu-about {{ font-size: .82rem; color: #4b5563; line-height: 1.6; max-width: 260px; }}
 [data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stStatusWidget"] {{ visibility: hidden; }}
 .block-container {{ padding-top: 2.6rem; padding-bottom: 7rem; max-width: 1000px; }}
@@ -218,7 +226,7 @@ def split_answer(answer):
 
 
 # ---------- 頁首 ----------
-_, lang_col = st.columns([5, 1])
+_, lang_col, menu_col = st.columns([12, 3, 1], vertical_alignment="center")
 if "lang_pick" in st.session_state and st.session_state.lang_pick is None:  # 再點一次已選的選項會取消選取
     st.session_state.lang_pick = "English" if LANG == "en" else "中文"
 with lang_col:
@@ -229,6 +237,21 @@ with lang_col:
     if new_lang != LANG:
         st.session_state.lang = new_lang
         st.rerun()
+# 自己的 ⋮ 選單：Streamlit 內建選單的文字固定是英文，不能跟著切換，所以隱藏它、改用這個
+with menu_col.popover("⋮", use_container_width=False):
+    if st.button(t(LANG, "clear"), key="menu-clear", use_container_width=True):
+        st.session_state.history = []
+        st.session_state.bot.reset()
+        st.rerun()
+    if st.button(t(LANG, "menu_refresh"), key="menu-refresh", use_container_width=True):
+        st.rerun()
+    _demo_on = st.query_params.get("demo") == "1"
+    _lang_q = "&lang=en" if LANG == "en" else ""
+    st.markdown(f'<a class="menu-link" href="?{"" if _demo_on else "demo=1"}{_lang_q}" target="_self">'
+                f'{t(LANG, "menu_demo_off" if _demo_on else "menu_demo")}</a>', unsafe_allow_html=True)
+    st.markdown("---")
+    st.markdown(f'<div class="menu-about"><b>{t(LANG, "menu_about_title")}</b><br>{t(LANG, "menu_about")}</div>',
+                unsafe_allow_html=True)
 st.markdown(f"""
 <div class="topbar">
   <div class="brand"><div class="logo">輔</div>

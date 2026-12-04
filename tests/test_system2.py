@@ -295,6 +295,16 @@ check("T6：說明判斷依據是大綱內文", "大綱內文" in tr["answer"], 
 r = hub.call("check_assessment", {"keyword": "期末報告", "mode": "lacks"})
 check("「沒有期末報告」無法依清單判斷 → 查無資料，不會變成全部的課", r["count"] == 0 and "無法判斷" in r["basis"], r.get("count"))
 
+print("21. 離線規則：「跟程式無關」「有期末報告」（2026-12-04 額度用完時實測）")
+a = Assistant(hub=hub, llm=None, log=False)
+tr = a.ask("給我跟程式無關的課程 共十個")
+check("「跟程式無關」→ programming=false，共 420 門", tr["evidence"][0]["args"].get("programming") is False
+      and tr["answer"].startswith("共 420 門"), tr["answer"][:30])
+a.reset()
+tr = a.ask("哪些課有期末報告？")
+check("「有期末報告」→ check_assessment(has)，共 67 門", tr["evidence"][0]["tool"] == "check_assessment"
+      and tr["answer"].startswith("共 67 門"), tr["answer"][:30])
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

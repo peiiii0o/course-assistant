@@ -131,7 +131,8 @@ def rule_route(question, catalog, last_ids=(), last_courses=()):
         args["evening"] = True
     if re.search(r"全英|英文授課|英語授課", q):
         args["language"] = "全英文"
-    if re.search(r"(不用|不需要|不必|沒有|不).{0,2}(寫|用)?程式", q):
+    if re.search(r"(不用|不需要|不必|沒有|不).{0,2}(寫|用)?程式"
+                 r"|(跟|和|與|同)?程式(設計)?(無關|沒關係|沒有關係|不相關|以外)|非程式|不是程式", q):
         args["programming"] = False
     elif "程式設計類" in q:
         args["classify"] = "程式設計類"
@@ -146,6 +147,12 @@ def rule_route(question, catalog, last_ids=(), last_courses=()):
         kw = "考" if m.group(1) in ("考試", "考") else m.group(1)
         calls.append({"tool": "check_assessment", "args": {"keyword": kw, "mode": "lacks", "limit": 30}})
         return {"calls": calls, "reason": f"依官方評量清單找出沒有「{kw}」的課"}
+
+    # 「哪些課有期末報告」→ 依評量清單查（清單沒有這一項時，工具會改查大綱內文）
+    m = re.search(r"(?<![沒])有\s*(期末考|期中考|期末報告|期中報告|口頭報告|書面報告|小考)", q)
+    if m and not name and not teachers and not args:
+        calls.append({"tool": "check_assessment", "args": {"keyword": m.group(1), "mode": "has", "limit": 30}})
+        return {"calls": calls, "reason": f"依官方評量清單找出有「{m.group(1)}」的課"}
 
     # 「X 幾學分」→ 列出同名課所有班級
     if name and "學分" in q and not any(k in args for k in ("credit_min", "credit_max")) and len(args) == 1:
@@ -170,7 +177,7 @@ ROUTER_PROMPT = """你是輔仁大學選課助理的 Router。你的唯一工作
 - 問某門課「幾學分」「有哪幾班」→ list_sections（同名課可能有多個班級）
 - 「有／沒有 期末考、期中考、報告、考試」→ check_assessment（問「考試」keyword 用「考」）
 - 追問上一輪的課（它、這門、那門）→ get_course，用「上一輪提到的課」的課號
-- 「不用寫程式」→ filter_courses(programming=false)
+- 「不用寫程式」「跟程式無關」「非程式課」→ filter_courses(programming=false)
 - 描述型、沒有明確條件的問題（想學什麼、跟某主題有關）→ search_courses，query 用使用者原話
 - 星期用數字：一=1 … 六=6
 - 課名、老師、系所請照抄「問題中出現的已知名稱」，不要自己改寫。

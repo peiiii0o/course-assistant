@@ -31,6 +31,10 @@ TEXT = {
                  "每個回答都會先和課程大綱資料核對過。",
         "placeholder": "輸入你想問的課程問題，例如：星期五晚上有什麼選修課？",
         "clear": "清除對話",
+        "menu_refresh": "重新整理畫面", "menu_demo": "開啟展示模式", "menu_demo_off": "關閉展示模式",
+        "menu_about_title": "關於",
+        "menu_about": "輔大課程大綱選課助理（第 5 組）。資料來自輔大課程大綱系統，"
+                      "每個回答都先和資料核對；資料裡沒有的就回答「查無資料」。",
         "thinking": "查詢中…",
         "failed": "查詢失敗：{msg}",
         "quota": "今天的 AI 使用額度已用完，請稍後再試。",
@@ -84,6 +88,10 @@ TEXT = {
                  "Please type your question in Chinese; answers are shown in English.",
         "placeholder": "Ask in Chinese, e.g. 星期五晚上有什麼選修課？",
         "clear": "Clear chat",
+        "menu_refresh": "Refresh", "menu_demo": "Open demo mode", "menu_demo_off": "Close demo mode",
+        "menu_about_title": "About",
+        "menu_about": "FJU course assistant (Group 05). Data comes from the FJU syllabus system; "
+                      "every answer is checked against it, and questions the data can’t answer get “No data found”.",
         "thinking": "Searching…",
         "failed": "Search failed: {msg}",
         "quota": "Today's AI quota is used up. Please try again later.",
