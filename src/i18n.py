@@ -31,10 +31,30 @@ TEXT = {
                  "每個回答都會先和課程大綱資料核對過。",
         "placeholder": "輸入你想問的課程問題，例如：星期五晚上有什麼選修課？",
         "clear": "清除對話",
+        "my_tt": "我的課表", "my_tt_n": "我的課表（{n}）", "add_tt": "＋ 加入課表", "in_tt": "✓ 已在課表",
+        "pick_tt": "選一門加入課表", "added_tt": "已加入課表：{name}", "tt_full": "課表最多放 12 門",
+        "tt_empty": "課表還是空的。在回答下方按「加入課表」，就能把課放進來。",
+        "tt_total": "共 {n} 門、{c} 學分", "tt_clash": "衝堂：{when}（{names}）", "tt_ok": "目前沒有衝堂",
+        "tt_compare": "比較這幾門", "tt_clear": "清空課表", "tt_remove": "移除",
+        "tt_note": "課表只存在這次瀏覽，重新整理頁面就會清空；衝堂依上課星期與節次判斷（不考慮單雙週）。",
+        "tt_days": ["一", "二", "三", "四", "五", "六"],
+        "coverage": "本系統收錄 {terms} 學期 {n} 個班（用關鍵字從課程大綱系統取得），不是全校課程。"
+                    "沒找到不代表學校沒開，可以到<a href=\"{url}\" target=\"_blank\">官方課程大綱系統</a>再確認。",
+        "official": "官方大綱", "show_all": "顯示全部 {n} 門", "show_first": "顯示前 {k} 門（共 {n} 門）",
+        "theme_dark": "切換成深色背景", "theme_light": "切換成淺色背景",
+        "cmp_title": "比較 {n} 門課", "cmp_clash": "衝堂：{a} 和 {b} 都在 {when} 上課",
+        "cmp_ok": "這幾門課的上課時間沒有重疊，不衝堂",
+        "cmp_pick": "「{ref}」有 {n} 個班，請告訴我是哪一班（課號、老師或開課班級）：",
+        "cmp_missing": "查無資料：「{ref}」", "cmp_one": "目前只對到 1 門課，還需要另一門才能比較。",
+        "cmp_ask": "請告訴我要比較哪兩門課（課號、課名或老師），例如「749446 和 743463 有沒有衝堂？」",
+        "cmp_basis": "依資料庫中的上課星期與節次比對；同一天有相同節次就算衝堂（不考慮單雙週）。",
+        "cmp_rows": ["教師", "學分", "修別", "開課班級", "上課時間", "授課語言", "評量"],
+        "asked_as": "系統理解為：{q}",
         "menu_refresh": "重新整理畫面", "menu_demo": "開啟展示模式", "menu_demo_off": "關閉展示模式",
         "menu_about_title": "關於",
         "menu_about": "輔大課程大綱選課助理（第 5 組）。資料來自輔大課程大綱系統，"
-                      "每個回答都先和資料核對；資料裡沒有的就回答「查無資料」。",
+                      "每個回答都先和資料核對；資料裡沒有的就回答「查無資料」。"
+                      "目前收錄 115-1 學期 479 個班，不是全校課程。",
         "thinking": "查詢中…",
         "failed": "查詢失敗：{msg}",
         "quota": "今天的 AI 使用額度已用完，請稍後再試。",
@@ -68,7 +88,8 @@ TEXT = {
         "sync_write": "寫入資料庫", "sync_written": "{name} 已更新：",
         # 查核紀錄
         "steps": {"guard": "安全檢查", "router": "判斷要查什麼", "tool": "查詢課程資料",
-                  "answer": "撰寫回答", "verifier": "核對回答", "fallback": "改用資料直接產生回答"},
+                  "answer": "撰寫回答", "verifier": "核對回答", "fallback": "改用資料直接產生回答",
+                  "translate": "把英文問題轉成中文條件"},
         "router_by": "，由 {by} 判斷：{reason}", "by": {"llm": "LLM", "rules": "規則"},
         "draft_n": "第 {n} 版", "draft_ok": "第 {n} 版通過", "draft_bad": "第 {n} 版不通過",
     },
@@ -85,13 +106,38 @@ TEXT = {
         "stats": "Term {terms} · {n} courses",
         "hello": "Hi! I can look up this term's FJU course syllabi: class times, credits, teachers, exams and "
                  "grading. Every answer is checked against the syllabus data before it is shown. "
-                 "Please type your question in Chinese; answers are shown in English.",
-        "placeholder": "Ask in Chinese, e.g. 星期五晚上有什麼選修課？",
+                 "You can ask in English or Chinese; course names work best as they appear in the syllabus.",
+        "placeholder": "Ask in English or Chinese, e.g. electives on Friday evening",
         "clear": "Clear chat",
+        "my_tt": "My timetable", "my_tt_n": "My timetable ({n})", "add_tt": "+ Add to timetable",
+        "in_tt": "✓ In timetable", "pick_tt": "Pick a course to add", "added_tt": "Added: {name}",
+        "tt_full": "The timetable holds up to 12 courses",
+        "tt_empty": "Your timetable is empty. Use “Add to timetable” under an answer to put courses here.",
+        "tt_total": "{n} courses, {c} credits", "tt_clash": "Time clash: {when} ({names})", "tt_ok": "No time clashes",
+        "tt_compare": "Compare these", "tt_clear": "Clear timetable", "tt_remove": "Remove",
+        "tt_note": "The timetable lives only in this browser session and is cleared when the page reloads; "
+                   "clashes are judged by weekday and period (odd/even weeks are not considered).",
+        "tt_days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "coverage": "This system covers {n} course sections from term {terms} (collected from the syllabus "
+                    "system by keyword), not every course at FJU. Not found here does not mean it is not offered: "
+                    "check the <a href=\"{url}\" target=\"_blank\">official syllabus system</a>.",
+        "official": "Official syllabus", "show_all": "Show all {n} courses", "show_first": "Show the first {k} of {n}",
+        "theme_dark": "Switch to dark background", "theme_light": "Switch to light background",
+        "cmp_title": "Comparing {n} courses", "cmp_clash": "Time clash: {a} and {b} both meet on {when}",
+        "cmp_ok": "Their class times do not overlap: no clash",
+        "cmp_pick": "“{ref}” has {n} sections. Which one do you mean? Reply with the course ID, teacher or class:",
+        "cmp_missing": "No data found: “{ref}”", "cmp_one": "Only 1 course matched; I need another one to compare.",
+        "cmp_ask": "Which two courses should I compare? Give course IDs, names or teachers, "
+                   "e.g. “Do 749446 and 743463 clash?”",
+        "cmp_basis": "Based on the weekday and periods in the database; the same period on the same day "
+                     "counts as a clash (odd/even weeks are not considered).",
+        "cmp_rows": ["Teacher", "Credits", "Type", "Class", "Time", "Language", "Assessment"],
+        "asked_as": "Understood as: {q}",
         "menu_refresh": "Refresh", "menu_demo": "Open demo mode", "menu_demo_off": "Close demo mode",
         "menu_about_title": "About",
         "menu_about": "FJU course assistant (Group 05). Data comes from the FJU syllabus system; "
-                      "every answer is checked against it, and questions the data can’t answer get “No data found”.",
+                      "every answer is checked against it, and questions the data can’t answer get “No data found”. "
+                      "It currently covers 479 sections from term 115-1, not every FJU course.",
         "thinking": "Searching…",
         "failed": "Search failed: {msg}",
         "quota": "Today's AI quota is used up. Please try again later.",
@@ -126,14 +172,16 @@ TEXT = {
         "sync_write": "Write to database", "sync_written": "{name} updated: ",
         "steps": {"guard": "Safety check", "router": "Decide what to look up", "tool": "Query course data",
                   "answer": "Write the answer", "verifier": "Check the answer",
-                  "fallback": "Answer built directly from the data"},
+                  "fallback": "Answer built directly from the data",
+                  "translate": "Turn the English question into Chinese conditions"},
         "router_by": ", decided by {by}: {reason}", "by": {"llm": "LLM", "rules": "rules"},
         "draft_n": "draft {n}", "draft_ok": "draft {n} passed", "draft_bad": "draft {n} failed",
     },
 }
 
 STEP_AGENT = {"guard": "Guard", "router": "Router agent", "tool": "MCP",
-              "answer": "Answer agent", "verifier": "Verifier agent", "fallback": "Safe answer"}
+              "answer": "Answer agent", "verifier": "Verifier agent", "fallback": "Safe answer",
+              "translate": "rules"}
 
 # 示範問題：(中文標籤, 英文標籤, 送出的中文問題)；系統只懂中文問題，英文模式只換顯示的文字
 QUICK = [("3 學分以上的選修課", "3+ credit electives", "推薦 3 學分以上的選修課"),
@@ -256,6 +304,12 @@ def tool_summary(s, lang):
     m = re.match(r"取得 (.+) 的完整資訊", s)
     if m:
         return f"full details of {m[1]}"
+    m = re.match(r"比較 (\d+) 門，(有|沒有)衝堂", s)
+    if m:
+        return f"compared {m[1]} courses, {'time clash' if m[2] == '有' else 'no clash'}"
+    m = re.match(r"對到 (\d+) 門，另有課名需要指定班級或查無資料", s)
+    if m:
+        return f"matched {m[1]}; another name needs a section or was not found"
     if s.startswith("查無資料"):
         return "no data"
     if s.startswith("錯誤："):
@@ -299,6 +353,14 @@ def router_reason(s, lang):
     m = re.match(r"上一輪有 (\d+) 門課，無法確定指的是哪一門", s)
     if m:
         return f"the previous answer had {m[1]} courses; not sure which one is meant"
+    m = re.match(r"比較 (\d+) 門課並檢查衝堂", s)
+    if m:
+        return f"compare {m[1]} courses and check for time clashes"
+    if s.startswith("要比較或檢查衝堂"):
+        return "asked to compare or check clashes, but two courses could not be found in the question"
+    m = re.match(r"依官方評量清單找出有「(.+)」的課", s)
+    if m:
+        return f"find courses with \"{_item_for_keyword(m[1])}\" in the official assessment list"
     m = re.match(r"依官方評量清單找出沒有「(.+)」的課", s)
     if m:
         return f"find courses without \"{_item_for_keyword(m[1])}\" in the official assessment list"
@@ -397,3 +459,11 @@ def en_summary(tr, shown):
 INJECTION_NOTE = {"zh": None,  # 中文直接用回答第一行
                   "en": "Instructions in the question that try to change the rules were ignored; "
                         "the answer uses course data only."}
+
+
+OUTLINE_HOME = "https://outline.fju.edu.tw/#/outlineSearch/searchView"
+
+
+def outline_url(course_id, lang):
+    """官方課程大綱頁：1028 是中文版，1033 是英文版。"""
+    return f"https://outline.fju.edu.tw/#/outlineSearch/outlineView/{int(course_id)}/{1033 if lang == 'en' else 1028}"

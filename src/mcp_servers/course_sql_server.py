@@ -209,6 +209,71 @@ def get_course(course_id: int) -> dict:
         return course
 
 
+def _slots(course):
+    """把上課時間拆成 {(星期, 節次)}，用來判斷衝堂。"""
+    out = set()
+    for sch in course.get("schedules") or []:
+        day = str(sch.get("weekday") or "").strip()
+        for sec in (sch.get("section") or "").split(","):
+            if day and sec.strip():
+                out.add((day, sec.strip()))
+    return out
+
+
+@mcp.tool()
+def compare_courses(items: list[dict]) -> dict:
+    """比較兩門以上的課，並檢查上課時間有沒有衝堂。
+
+    每個 item 可以給 id（課號），或 name（課名）加上可選的 teacher（老師）、dept（開課班級）。
+    課名對到好幾個班、又沒有指定老師或班級時，不猜：放進 ambiguous，列出可選的班級，請學生指定。
+
+    Args:
+        items: 例如 [{"id": 749446}, {"name": "Python程式設計實務"}, {"name": "程式設計概論", "teacher": "許經典"}]
+    """
+    resolved, ambiguous, not_found = [], [], []
+    with _conn() as conn:
+        for it in items[:5]:
+            if it.get("id"):
+                where, params = "c.jonCouSn = ?", [int(it["id"])]
+                label = str(it["id"])
+            else:
+                where, params, label = [], [], []
+                if it.get("name"):
+                    where.append("TRIM(c.couCNa) LIKE ?"); params.append(f"%{it['name'].strip()}%"); label.append(it["name"])
+                if it.get("teacher"):
+                    where.append("c.tchCNa = ?"); params.append(it["teacher"].strip()); label.append(it["teacher"])
+                if it.get("dept"):
+                    where.append("f.dept_class LIKE ?"); params.append(f"%{it['dept'].strip()}%"); label.append(it["dept"])
+                if not where:
+                    continue
+                where, label = " AND ".join(where), " ".join(label)
+            total = _count(conn, where, params)
+            if total == 0:
+                not_found.append(label)
+            elif total > 1:
+                ambiguous.append({"ref": label, "count": total, "options": _rows(conn, where, params, 10)})
+            else:
+                cid = _rows(conn, where, params, 1)[0]["id"]
+                if all(c["id"] != cid for c in resolved):
+                    resolved.append(get_course(cid))
+    conflicts = []
+    for i in range(len(resolved)):
+        for j in range(i + 1, len(resolved)):
+            both = _slots(resolved[i]) & _slots(resolved[j])
+            if both:
+                days = {}
+                for d, sec in sorted(both):
+                    days.setdefault(d, []).append(sec)
+                conflicts.append({"a": resolved[i]["id"], "b": resolved[j]["id"],
+                                  "slots": [{"weekday": d, "sections": secs} for d, secs in days.items()]})
+    out = {"count": len(resolved), "courses": resolved, "conflicts": conflicts,
+           "has_conflict": bool(conflicts), "ambiguous": ambiguous, "not_found": not_found}
+    if not resolved and not ambiguous:
+        out["note"] = NO_DATA
+    out["basis"] = "依資料庫中的上課星期與節次比對；同一星期有相同節次就算衝堂（不考慮單雙週）"
+    return out
+
+
 @mcp.tool()
 def check_assessment(
     keyword: str = "期末考",

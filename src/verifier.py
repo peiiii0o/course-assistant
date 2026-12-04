@@ -39,8 +39,18 @@ def index_evidence(evidence):
     courses, counts, exhaustive_counts = {}, set(), set()
     has_search_only = True
     assess_lists = []  # check_assessment 的結果
+    compares = []
     for ev in evidence:
         res, tool = ev.get("result") or {}, ev.get("tool")
+        if tool == "compare_courses" and not res.get("error"):
+            compares.append(res)
+            for c in res.get("courses") or []:
+                courses[c["id"]] = {**courses.get(c["id"], {}), **c}
+            for a in res.get("ambiguous") or []:          # 請學生指定班級時列出的選項
+                for c in a.get("options") or []:
+                    courses[c["id"]] = {**courses.get(c["id"], {}), **c}
+            has_search_only = False
+            continue
         if _empty(res):
             continue
         for c in (res.get("courses") or res.get("sections") or []):
@@ -55,7 +65,7 @@ def index_evidence(evidence):
         if tool == "check_assessment":
             assess_lists.append(res)
     return {"courses": courses, "counts": counts, "search_only": has_search_only and bool(courses),
-            "assess_lists": assess_lists}
+            "assess_lists": assess_lists, "compares": compares}
 
 
 def _names_in(text, names):
@@ -97,6 +107,18 @@ def verify(answer, evidence, catalog=None, question=""):
 
     ev_names = {(c.get("name") or "").strip() for c in courses.values()}
     ev_teachers = {(c.get("teacher") or "").strip() for c in courses.values()}
+
+    # 1b. 衝堂：「沒有衝堂」「衝堂」的說法必須和比對結果一致
+    for cmp in ev["compares"]:
+        says_clear = re.search(r"(沒有|不會|不)(重疊|衝堂)|不衝堂", text)
+        says_clash = re.search(r"(?<![沒不])衝堂[：:]", text)
+        if cmp.get("has_conflict") and says_clear:
+            problems.append("比對結果有衝堂，回答卻說沒有")
+        if not cmp.get("has_conflict") and says_clash:
+            problems.append("比對結果沒有衝堂，回答卻說衝堂")
+        for cf in cmp.get("conflicts") or []:
+            if not re.search(rf"衝堂[：:][^\n]*\[{cf['a']}\][^\n]*\[{cf['b']}\]", text):
+                problems.append(f"[{cf['a']}] 和 [{cf['b']}] 衝堂，回答沒有說出來")
 
     # 2. 課號
     ids_in_text = {int(x) for x in re.findall(r"(?<!\d)(\d{6})(?!\d)", text)}

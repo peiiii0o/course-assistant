@@ -4,10 +4,11 @@ System 2 介面：輔大課程大綱查詢（MCP + Multi-Agent 驗證）
     streamlit run src/app.py
 
 沒有設定 CF_ACCOUNT_ID / CF_API_TOKEN 時以「離線規則模式」執行（現場網路斷線時的備案）。
-右上角可切換中文／English（介面文字與回答；問題仍需用中文輸入），文字與對照表在 i18n.py。
+右上角可切換中文／English（介面文字與回答；英文問題由 en_query.py 轉成中文條件），文字與對照表在 i18n.py。
 """
 
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -48,6 +49,22 @@ html, body, [class*="css"], .stMarkdown, input, textarea, button {{
   text-decoration: none !important; border: 1px solid #d6dbe4; border-radius: 8px; font-size: .9rem; }}
 .menu-link:hover {{ background: #eef2f9; }}
 [data-testid="stPopoverBody"] hr {{ margin: 10px 0; }}
+a.cid {{ color: inherit; text-decoration: none; border-bottom: 1px dashed #9aa6bd; }}
+a.cid:hover {{ color: #24406e; border-bottom-style: solid; }}
+a.official {{ font-size: .82rem; text-decoration: none; color: #24406e; border: 1px solid #c9d3e6;
+  border-radius: 999px; padding: 2px 10px; margin-left: 8px; font-weight: 500; white-space: nowrap; }}
+.coverage {{ font-size: .82rem; color: #6b7280; margin-top: 6px; line-height: 1.6; }}
+.cmp-banner {{ border-radius: 10px; padding: 10px 14px; margin: 4px 0 12px; font-weight: 600; font-size: .95rem; }}
+.cmp-ok {{ background: #e7f5ee; color: #166534; }}
+.cmp-bad {{ background: #fdecec; color: #991b1b; }}
+table.ct.cmp td:first-child {{ color: #6b7280; font-weight: 600; white-space: nowrap; width: 1%; }}
+table.ct.cmp td:nth-child(2) {{ font-weight: 400; color: #1f2937; }}
+table.ct.tt th, table.ct.tt td {{ text-align: center; font-size: .78rem; padding: 6px 4px; }}
+table.ct.tt td {{ font-weight: 500 !important; color: #1f2937 !important; min-width: 70px; height: 30px; }}
+table.ct.tt tbody th {{ background: #f6f7fa; color: #6b7280; width: 44px; }}
+table.ct.tt td.tt-clash {{ background: #fbd5d5 !important; color: #991b1b !important; font-weight: 700 !important; }}
+.st-key-tt-open button {{ border-radius: 999px; font-size: .85rem; }}
+.asked-as {{ text-align: right; font-size: .78rem; color: #6b7280; margin: -4px 0 8px; }}
 .menu-about {{ font-size: .82rem; color: #4b5563; line-height: 1.6; max-width: 260px; }}
 [data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stStatusWidget"] {{ visibility: hidden; }}
@@ -225,8 +242,53 @@ def split_answer(answer):
     return "\n".join(summary).strip(), list(dict.fromkeys(ids))
 
 
+# ---------- 背景顏色：淺色／深色（Streamlit 內建選單藏起來了，改由 ⋮ 切換） ----------
+DARK = st.session_state.get("theme") == "dark"
+if DARK:
+    st.markdown("""
+<style>
+.stApp, [data-testid="stBottom"] > div { background: #0f1525 !important; }
+[data-testid="stBottom"] > div { background: linear-gradient(to top, #0f1525 70%, rgba(15,21,37,0)) !important; }
+.stApp, .stMarkdown, .stMarkdown p, label, .count, .slot span, .bar-row span { color: #e5e7eb !important; }
+.hello, div[class*="st-key-bot-"], .course-card, .tbl, table.ct, table.ct td, .nodata,
+[data-testid="stPopoverBody"], [data-testid="stExpander"] details { background: #172036 !important; border-color: #2a3654 !important; }
+.hello h4, .course-h, .count b, .slot b, table.ct td:nth-child(2) { color: #c7d5f5 !important; }
+.hello, .nodata, .nodata span, .muted, .menu-about, .try, .sec, table.ct td:first-child { color: #a3adc2 !important; }
+.nodata b, table.ct td { color: #e5e7eb !important; }
+table.ct th { background: #1d2842 !important; color: #a3adc2 !important; border-color: #2a3654 !important; }
+table.ct td { border-color: #26314b !important; }
+table.ct tr:hover td { background: #1b2640 !important; }
+table.ct tr.hl td, .bar-row.hl { background: #3a3218 !important; }
+.tag, .nodata .ic { background: #24304d !important; color: #d1d9ea !important; }
+.bar { background: #26314b !important; } .bar i { background: #7ea3e6 !important; }
+.hello .rule { background: #163a36 !important; color: #8fd5c9 !important; }
+.ok { background: #15392a !important; color: #7ddba5 !important; }
+.fix { background: #3d2e12 !important; color: #f3c37a !important; }
+.bad { background: #3d1a1a !important; color: #f3a1a1 !important; }
+.notice { background: #2f2610 !important; color: #f3d9a0 !important; }
+.cmp-ok { background: #15392a !important; color: #7ddba5 !important; }
+.cmp-bad { background: #3d1a1a !important; color: #f3a1a1 !important; }
+[data-testid="stChatInput"], [data-testid="stChatInput"] > div, [data-testid="stChatInput"] textarea,
+[data-testid="stBottomBlockContainer"], [data-testid="stBottomBlockContainer"] > div {
+  background: #172036 !important; color: #e5e7eb !important; border-color: #2f3b5a !important; }
+[data-testid="stBottomBlockContainer"] { background: transparent !important; }
+[data-testid="stChatInput"] textarea::placeholder { color: #8b95ab !important; }
+table.ct.cmp td:nth-child(2) { color: #e5e7eb !important; }
+.st-key-lang_pick button p { color: inherit !important; }
+.stButton button, div[class*="st-key-quick-"] button, [data-testid="stPopover"] button, .menu-link,
+.st-key-lang_pick button {
+  background: #172036 !important; color: #d1d9ea !important; border-color: #2f3b5a !important; }
+.st-key-lang_pick button[aria-checked="true"] { background: #2f4a80 !important; color: #ffffff !important; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] p, [data-testid="stExpander"] li { color: #c7cfdf !important; }
+a { color: #93b4f0 !important; }
+div[role="dialog"] { background: #172036 !important; color: #e5e7eb !important; }
+table.ct.tt tbody th { background: #1d2842 !important; }
+table.ct.tt td { color: #111827 !important; }
+[data-baseweb="select"] > div { background: #172036 !important; color: #e5e7eb !important; border-color: #2f3b5a !important; }
+</style>""", unsafe_allow_html=True)
+
 # ---------- 頁首 ----------
-_, lang_col, menu_col = st.columns([12, 3, 1], vertical_alignment="center")
+_, tt_col, lang_col, menu_col = st.columns([9, 3, 3, 1], vertical_alignment="center")
 if "lang_pick" in st.session_state and st.session_state.lang_pick is None:  # 再點一次已選的選項會取消選取
     st.session_state.lang_pick = "English" if LANG == "en" else "中文"
 with lang_col:
@@ -245,6 +307,9 @@ with menu_col.popover("⋮", use_container_width=False):
         st.rerun()
     if st.button(t(LANG, "menu_refresh"), key="menu-refresh", use_container_width=True):
         st.rerun()
+    if st.button(t(LANG, "theme_light" if DARK else "theme_dark"), key="menu-theme", use_container_width=True):
+        st.session_state.theme = "light" if DARK else "dark"
+        st.rerun()
     _demo_on = st.query_params.get("demo") == "1"
     _lang_q = "&lang=en" if LANG == "en" else ""
     st.markdown(f'<a class="menu-link" href="?{"" if _demo_on else "demo=1"}{_lang_q}" target="_self">'
@@ -252,6 +317,11 @@ with menu_col.popover("⋮", use_container_width=False):
     st.markdown("---")
     st.markdown(f'<div class="menu-about"><b>{t(LANG, "menu_about_title")}</b><br>{t(LANG, "menu_about")}</div>',
                 unsafe_allow_html=True)
+_tt_n = len(st.session_state.get("my_tt", []))
+if tt_col.button(t(LANG, "my_tt_n", n=_tt_n) if _tt_n else t(LANG, "my_tt"), key="tt-open",
+                 use_container_width=True):
+    st.session_state.tt_open = True
+
 st.markdown(f"""
 <div class="topbar">
   <div class="brand"><div class="logo">輔</div>
@@ -337,6 +407,25 @@ def _asked(item, question):
     return len(core) >= 2 and core in question
 
 
+def id_cell(c):
+    """課號連到官方課程大綱（學生可以自己點進去確認）。"""
+    return Raw(f'<a class="cid" href="{i18n.outline_url(c["id"], LANG)}" target="_blank" '
+               f'title="{html.escape(t(LANG, "official"))}">{c["id"]}</a>')
+
+
+def course_rows(rows):
+    cols = t(LANG, "cols")
+    return [dict(zip(cols, [
+        id_cell(c), name_cell(c), c.get("teacher"), fmt_credit(c.get("credit")),
+        i18n.course_type(c.get("type"), LANG), c.get("dept"), i18n.fmt_schedule(c.get("schedule"), LANG),
+    ])) for c in rows], cols
+
+
+def course_table(rows):
+    data, cols = course_rows(rows)
+    html_table(data, cols, right=(cols[3],), wrap=(cols[1],))
+
+
 def name_cell(c):
     """英文模式：官方英文課名，下面小字附中文課名（學生在學校系統看到的是中文）。"""
     if LANG == "en":
@@ -352,7 +441,9 @@ def render_detail(c, question=""):
     tags = [c.get("teacher"), t(LANG, "credits_unit", c=fmt_credit(c.get("credit"))),
             i18n.course_type(c.get("type", ""), LANG), c.get("dept"), i18n.course_lang(c.get("language", ""), LANG)]
     st.markdown(f'<div class="course-card"><div class="course-h">{html.escape(i18n.course_name(c, LANG))}'
-                f'<span class="muted">{c["id"]}</span></div>{zh_sub}<div class="course-m">'
+                f'<span class="muted">{c["id"]}</span>'
+                f'<a class="official" href="{i18n.outline_url(c["id"], LANG)}" target="_blank">{t(LANG, "official")} ↗</a>'
+                f'</div>{zh_sub}<div class="course-m">'
                 + "".join(f'<span class="tag">{html.escape(str(x))}</span>' for x in tags if x)
                 + '</div></div>', unsafe_allow_html=True)
     left, right = st.columns([3, 2], gap="large")
@@ -382,7 +473,138 @@ def render_detail(c, question=""):
                                 for m in c["teaching_methods"]), unsafe_allow_html=True)
 
 
-def render_result(tr, courses):
+# ---------- 我的課表（只在介面，不經過問答流程；資料來自 get_course） ----------
+PERIODS = ["D1", "D2", "D3", "D4", "DN", "D5", "D6", "D7", "D8", "E0", "E1", "E2", "E3", "E4"]
+TT_MAX = 12
+
+
+def tt_ids():
+    return st.session_state.setdefault("my_tt", [])
+
+
+def tt_course(cid):
+    cache = st.session_state.setdefault("tt_cache", {})
+    if cid not in cache:
+        cache[cid] = hub.call("get_course", {"course_id": int(cid)})
+    return cache[cid]
+
+
+def tt_slots(c):
+    out = set()
+    for sch in c.get("schedules") or []:
+        day = str(sch.get("weekday") or "").strip()
+        for sec in (sch.get("section") or "").split(","):
+            if day.isdigit() and sec.strip():
+                out.add((int(day), sec.strip()))
+    return out
+
+
+def tt_add(cid):
+    ids = tt_ids()
+    if cid in ids:
+        return
+    if len(ids) >= TT_MAX:
+        st.toast(t(LANG, "tt_full"))
+        return
+    ids.append(cid)
+    st.toast(t(LANG, "added_tt", name=i18n.course_name(tt_course(cid), LANG)))
+
+
+def add_controls(rows, k):
+    """回答下方的「加入課表」：一門課直接按；多門課先選再按。"""
+    rows = [c for c in rows if c.get("id")]
+    if not rows:
+        return
+    if len(rows) == 1:
+        cid = rows[0]["id"]
+        if cid in tt_ids():
+            st.button(t(LANG, "in_tt"), key=f"tt-in-{k}", disabled=True)
+        elif st.button(t(LANG, "add_tt"), key=f"tt-add-{k}"):
+            tt_add(cid)
+            st.rerun()
+        return
+    labels = {c["id"]: f'{c["id"]}  {i18n.course_name(c, LANG)}｜{c.get("teacher") or ""}｜'
+                       f'{i18n.fmt_schedule(c.get("schedule"), LANG)}' for c in rows}
+    left, right = st.columns([4, 1], vertical_alignment="bottom")
+    pick = left.selectbox(t(LANG, "pick_tt"), list(labels), format_func=labels.get, key=f"tt-pick-{k}",
+                          label_visibility="collapsed")
+    in_tt = pick in tt_ids()
+    if right.button(t(LANG, "in_tt") if in_tt else t(LANG, "add_tt"), key=f"tt-add-{k}", disabled=in_tt,
+                    use_container_width=True):
+        tt_add(pick)
+        st.rerun()
+
+
+def show_timetable():
+    ids = tt_ids()
+    if not ids:
+        st.markdown(f'<div class="muted">{t(LANG, "tt_empty")}</div>', unsafe_allow_html=True)
+        return
+    cs = [tt_course(i) for i in ids]
+    names = {c["id"]: i18n.course_name(c, LANG) for c in cs}
+    grid = {}
+    for c in cs:
+        for slot in tt_slots(c):
+            grid.setdefault(slot, []).append(c["id"])
+    clashes = {slot: who for slot, who in grid.items() if len(who) > 1}
+    days = list(range(1, 7 if any(d == 6 for d, _ in grid) else 6))
+    used = [p for p in PERIODS if any(p == sec for _, sec in grid)]
+    rows = PERIODS[PERIODS.index(used[0]):PERIODS.index(used[-1]) + 1] if used else []
+    palette = ["#dbe7fb", "#dff3ea", "#fdecd8", "#efe2f8", "#fbe0e6", "#e2f1f6", "#f3f0d6", "#e6e8ec"]
+    color = {cid: palette[i % len(palette)] for i, cid in enumerate(ids)}
+    head = "<th></th>" + "".join(f"<th>{t(LANG, 'tt_days')[d - 1]}</th>" for d in days)
+    body = ""
+    for p in rows:
+        cells = ""
+        for d in days:
+            who = grid.get((d, p), [])
+            if len(who) > 1:
+                cells += ('<td class="tt-clash">' + "<br>".join(html.escape(names[w]) for w in who) + "</td>")
+            elif who:
+                cells += f'<td style="background:{color[who[0]]}">{html.escape(names[who[0]])}</td>'
+            else:
+                cells += "<td></td>"
+        body += f"<tr><th>{p}</th>{cells}</tr>"
+    credits = sum(float(c.get("credit") or 0) for c in cs)
+    st.markdown(f'<div class="count">{t(LANG, "tt_total", n=len(cs), c=fmt_credit(credits))}</div>',
+                unsafe_allow_html=True)
+    if clashes:
+        by_pair = {}
+        for (d, p), who in sorted(clashes.items()):
+            by_pair.setdefault(tuple(who), []).append((d, p))
+        for who, slots in by_pair.items():
+            when = "、".join(f"{t(LANG, 'tt_days')[d - 1]} {p}" for d, p in slots)
+            st.markdown(f'<div class="cmp-banner cmp-bad">✕ {html.escape(t(LANG, "tt_clash", when=when, names="、".join(names[w] for w in who)))}</div>',
+                        unsafe_allow_html=True)
+    else:
+        st.markdown(f'<div class="cmp-banner cmp-ok">✓ {t(LANG, "tt_ok")}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="tbl"><table class="ct tt"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
+                unsafe_allow_html=True)
+    for c in cs:
+        a, b = st.columns([6, 1], vertical_alignment="center")
+        a.markdown(f'<a class="cid" href="{i18n.outline_url(c["id"], LANG)}" target="_blank">{c["id"]}</a> '
+                   f'<b>{html.escape(names[c["id"]])}</b> <span class="muted">{html.escape(c.get("teacher") or "")}・'
+                   f'{fmt_credit(c.get("credit"))} {t(LANG, "credits_unit", c="").strip()}・'
+                   f'{html.escape(i18n.fmt_schedule(c.get("schedule"), LANG))}</span>', unsafe_allow_html=True)
+        if b.button(t(LANG, "tt_remove"), key=f"tt-rm-{c['id']}", use_container_width=True):
+            ids.remove(c["id"])
+            st.rerun()
+    x, y = st.columns(2)
+    if len(ids) >= 2 and x.button(t(LANG, "tt_compare"), key="tt-compare", use_container_width=True, type="primary"):
+        st.session_state.pending = [{"q": "比較 " + " 和 ".join(str(i) for i in ids[:5])}]
+        st.rerun()
+    if y.button(t(LANG, "tt_clear"), key="tt-clear", use_container_width=True):
+        ids.clear()
+        st.rerun()
+    st.markdown(f'<div class="coverage">{t(LANG, "tt_note")}</div>', unsafe_allow_html=True)
+
+
+timetable_dialog = st.dialog(t(LANG, "my_tt"), width="large")(show_timetable)
+if st.session_state.pop("tt_open", False):
+    timetable_dialog()
+
+
+def render_result(tr, courses, k=0):
     summary, ids = split_answer(tr["answer"])
     if tr["injection"] and summary.startswith("（"):
         first, _, summary = summary.partition("\n")
@@ -393,24 +615,114 @@ def render_result(tr, courses):
     if LANG == "en" and tr["verified"]:
         summary = i18n.en_summary(tr, shown)
 
+    cmp = next((ev["result"] for ev in tr.get("evidence") or []
+                if ev["tool"] == "compare_courses" and not ev["result"].get("error")), None)
+    if cmp is not None and tr["verified"]:
+        render_compare(cmp)
+        summary, shown, no_data = "", [], False
+    elif not tr.get("evidence") and tr["answer"].startswith("請告訴我要比較"):
+        summary = t(LANG, "cmp_ask")
     if no_data:
         st.markdown(f'<div class="nodata"><div class="ic">∅</div><div><b>{t(LANG, "nodata_title")}</b>'
-                    f'<span>{t(LANG, "nodata_body")}</span></div></div>', unsafe_allow_html=True)
+                    f'<span>{t(LANG, "nodata_body")}</span>'
+                    f'<div class="coverage">{coverage_note()}</div></div></div>', unsafe_allow_html=True)
     elif summary:
         st.markdown(f'<div class="count">{html.escape(summary).replace(chr(10), "<br>")}</div>',
                     unsafe_allow_html=True)
     if len(shown) == 1 and shown[0].get("found"):
         render_detail(shown[0], tr["question"])
     elif shown:
-        cols = t(LANG, "cols")
-        html_table([dict(zip(cols, [
-            c["id"], name_cell(c), c.get("teacher"), fmt_credit(c.get("credit")),
-            i18n.course_type(c.get("type"), LANG), c.get("dept"), i18n.fmt_schedule(c.get("schedule"), LANG),
-        ])) for c in shown], cols, right=(cols[3],), wrap=(cols[1],))
+        course_table(shown)
+        render_show_all(tr, len(shown))
+    if tr["verified"]:
+        add_controls(shown or [c for c in (cmp or {}).get("courses") or []]
+                     + [o for a in (cmp or {}).get("ambiguous") or [] for o in a.get("options") or []], k)
     if tr.get("llm_error"):
         st.markdown(f'<div class="notice">{html.escape(t(LANG, "llm_down", err=i18n.llm_error(str(tr["llm_error"]), LANG)))}</div>',
                     unsafe_allow_html=True)
     st.markdown(f'<div class="foot">{status_line(tr)}<span class="muted">{t(LANG, "seconds", s=tr["latency_s"])}</span></div>',
+                unsafe_allow_html=True)
+
+
+def coverage_note():
+    return t(LANG, "coverage", n=stats["courses"], terms=", ".join(stats["terms"]), url=i18n.OUTLINE_HOME)
+
+
+SHOW_ALL_TOOLS = {"filter_courses", "check_assessment", "list_sections"}
+
+
+def render_show_all(tr, n_shown):
+    """回答只列出前 10 門時，可以展開看完整清單（同一個 MCP 工具、同樣的條件，只是放寬筆數上限）。"""
+    ev = next((e for e in tr.get("evidence") or [] if e["tool"] in SHOW_ALL_TOOLS and not e["result"].get("error")),
+              None)
+    if not ev or (ev["result"].get("count") or 0) <= n_shown:
+        return
+    n = ev["result"]["count"]
+    k = min(n, 100)
+    label = t(LANG, "show_all", n=n) if n <= 100 else t(LANG, "show_first", k=k, n=n)
+    with st.expander(label):
+        key = json.dumps([ev["tool"], ev["args"]], ensure_ascii=False, sort_keys=True)
+        cache = st.session_state.setdefault("show_all_cache", {})
+        if key not in cache:
+            res = hub.call(ev["tool"], {**ev["args"], "limit": k} if ev["tool"] != "list_sections" else ev["args"])
+            cache[key] = res.get("courses") or res.get("sections") or []
+        course_table(cache[key][:k])
+
+
+def _when(slots):
+    return "、".join(f"{i18n.weekday(s['weekday'], LANG)} {','.join(s['sections'])}" for s in slots)
+
+
+def render_compare(r):
+    """比較／衝堂：衝堂結果放最上面，課程並排比較。所有內容都來自 compare_courses 的結果。"""
+    for a in r.get("ambiguous") or []:
+        st.markdown(f'<div class="count">{html.escape(t(LANG, "cmp_pick", ref=a["ref"], n=a["count"]))}</div>',
+                    unsafe_allow_html=True)
+        course_table(a["options"])
+    for x in r.get("not_found") or []:
+        st.markdown(f'<div class="notice">{html.escape(t(LANG, "cmp_missing", ref=x))}</div>', unsafe_allow_html=True)
+    if r.get("not_found") and not r.get("courses") and not r.get("ambiguous"):
+        st.markdown(f'<div class="coverage">{coverage_note()}</div>', unsafe_allow_html=True)
+    cs = r.get("courses") or []
+    if len(cs) == 1:
+        st.markdown(f'<div class="count">{t(LANG, "cmp_one")}</div>', unsafe_allow_html=True)
+        course_table(cs)
+        return
+    if len(cs) < 2:
+        return
+    names = {c["id"]: i18n.course_name(c, LANG) for c in cs}
+    if r.get("conflicts"):
+        msg = "<br>".join(html.escape(t(LANG, "cmp_clash", a=f"{names[cf['a']]} ({cf['a']})",
+                                         b=f"{names[cf['b']]} ({cf['b']})", when=_when(cf["slots"])))
+                          for cf in r["conflicts"])
+        st.markdown(f'<div class="cmp-banner cmp-bad">✕ {msg}</div>', unsafe_allow_html=True)
+    else:
+        st.markdown(f'<div class="cmp-banner cmp-ok">✓ {t(LANG, "cmp_ok")}</div>', unsafe_allow_html=True)
+    rows_lbl = t(LANG, "cmp_rows")
+
+    def when(c):
+        return "<br>".join(f"{i18n.weekday(s['weekday'], LANG)} {html.escape(s['section'])} {html.escape(s.get('room') or '')}"
+                           for s in c.get("schedules") or [] if str(s.get("weekday", "")).strip()) or "—"
+
+    def assess(c):
+        return "<br>".join(f"{html.escape(i18n.assess_item(a['item'], LANG))} {float(a['percent'] or 0):g}%"
+                           for a in c.get("assessment") or []) or html.escape(t(LANG, "not_listed"))
+    head = "<th></th>" + "".join(
+        f'<th><a class="cid" href="{i18n.outline_url(c["id"], LANG)}" target="_blank">{html.escape(names[c["id"]])}</a>'
+        f'<br><span class="muted">{c["id"]}</span></th>' for c in cs)
+    values = [
+        [html.escape(c.get("teacher") or "—") for c in cs],
+        [fmt_credit(c.get("credit")) for c in cs],
+        [html.escape(i18n.course_type(c.get("type") or "", LANG)) for c in cs],
+        [html.escape(c.get("dept") or "—") for c in cs],
+        [when(c) for c in cs],
+        [html.escape(i18n.course_lang(c.get("language") or "", LANG) or "—") for c in cs],
+        [assess(c) for c in cs],
+    ]
+    body = "".join(f"<tr><td>{html.escape(lbl)}</td>" + "".join(f"<td>{v}</td>" for v in vals) + "</tr>"
+                   for lbl, vals in zip(rows_lbl, values))
+    st.markdown(f'<div class="tbl"><table class="ct cmp"><thead><tr>{head}</tr></thead><tbody>{body}</tbody>'
+                f'</table></div><div class="coverage">{html.escape(t(LANG, "cmp_basis"))}</div>',
                 unsafe_allow_html=True)
 
 
@@ -460,8 +772,10 @@ def bubble(text):
 
 
 def shown_question(turn):
-    """示範問題在英文模式顯示英文；自己打的問題照原樣顯示。"""
-    return turn.get("q_en") if LANG == "en" and turn.get("q_en") else turn["trace"]["question"]
+    """示範問題在英文模式顯示英文；自己打的問題照原樣顯示（英文問題顯示原文）。"""
+    if LANG == "en" and turn.get("q_en"):
+        return turn["q_en"]
+    return turn["trace"].get("question_original") or turn["trace"]["question"]
 
 
 def render_turn(turn, i, show_question=True):
@@ -469,18 +783,21 @@ def render_turn(turn, i, show_question=True):
     courses = verifier.index_evidence(tr.get("evidence") or [])["courses"]
     if show_question:
         bubble(shown_question(turn))
+    if tr.get("question_original"):
+        st.markdown(f'<div class="asked-as">{html.escape(t(LANG, "asked_as", q=tr["question"]))}</div>',
+                    unsafe_allow_html=True)
     with st.container(key=f"bot-{i}"):
         if turn.get("system1"):
             a, b = st.columns(2)
             with a:
                 st.markdown("**System 2**")
-                render_result(tr, courses)
+                render_result(tr, courses, i)
             with b:
                 st.markdown(f"**{t(LANG, 's1_title')}**")
                 st.markdown(turn["system1"].replace("\n", "  \n"))
                 st.markdown(f'<span class="bad">{t(LANG, "s1_unchecked")}</span>', unsafe_allow_html=True)
         else:
-            render_result(tr, courses)
+            render_result(tr, courses, i)
         if show_trace:
             render_trace(tr)
 

@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 import answer_agent
+import en_query
 import router_agent
 import verifier
 from llm import get_llm
@@ -91,6 +92,13 @@ class Assistant:
         def step(name, **info):
             trace["steps"].append({"step": name, "t": round(time.perf_counter() - t0, 2), **info})
 
+        # 0. 英文問題：先換成中文關鍵字（規則、資料庫和 Verifier 都是中文）
+        zh, changed = en_query.to_zh(question)
+        if changed:
+            step("translate", original=question, note=zh)
+            trace.update(question=zh, question_original=question)
+            question = zh
+
         # 1. Router（含 Guard）
         terms = None
         llm = self.active_llm
@@ -108,9 +116,9 @@ class Assistant:
              note=plan.get("note"))
 
         # 追問對象不明確：不猜，請使用者指定（回答不含任何課程資料，不需查核）
-        if plan.get("clarify"):
-            final = (f"上一輪列出了 {plan['clarify']} 門課，請告訴我是哪一門"
-                     "（例如課號、老師、開課班級，或「第 2 門」），我再幫你查。")
+        if plan.get("clarify") or plan.get("clarify_text"):
+            final = plan.get("clarify_text") or (f"上一輪列出了 {plan['clarify']} 門課，請告訴我是哪一門"
+                                                 "（例如課號、老師、開課班級，或「第 2 門」），我再幫你查。")
             trace.update(answer=final, verified=True, attempts=[], evidence=[], router_by=plan["by"],
                          injection=bool(plan["injection"]), mode=self.mode,
                          latency_s=round(time.perf_counter() - t0, 2))
@@ -130,7 +138,8 @@ class Assistant:
 
         # 只找到一門課、又問細節（考試、時間…）→ 自動補查 get_course
         found = verifier.index_evidence(evidence)["courses"]
-        if (len(found) == 1 and any(w in question for w in DETAIL_WORDS)
+        comparing = any(ev["tool"] == "compare_courses" for ev in evidence)
+        if (not comparing and len(found) == 1 and any(w in question for w in DETAIL_WORDS)
                 and not any(ev["tool"] == "get_course" for ev in evidence)):
             if True:
                 args = {"course_id": next(iter(found))}
@@ -141,7 +150,7 @@ class Assistant:
 
         # 3. Answer agent → 4. Verifier（最多重寫一次）
         attempts = []
-        llm = self.active_llm      # Router 失敗時可能剛被暫停
+        llm = None if comparing else self.active_llm   # 比較／衝堂：直接由工具資料產生回答；Router 失敗時 LLM 可能剛被暫停
         if llm:
             feedback = None
             for i in range(2):
@@ -198,6 +207,10 @@ class Assistant:
 def _summary(res):
     if res.get("error"):
         return f"錯誤：{res['error'][:80]}"
+    if "has_conflict" in res:
+        if res.get("ambiguous") or res.get("not_found"):
+            return f"對到 {res.get('count')} 門，另有課名需要指定班級或查無資料"
+        return f"比較 {res.get('count')} 門，{'有衝堂' if res['has_conflict'] else '沒有衝堂'}"
     if res.get("found") is False or res.get("count") == 0 or res.get("returned") == 0:
         return "查無資料"
     if "count" in res:
@@ -206,6 +219,7 @@ def _summary(res):
         return f"搜尋回傳 {res['returned']} 門（{res.get('mode_used')}，非完整清單）"
     if res.get("found"):
         return f"取得 {res.get('name')} 的完整資訊"
+
     return ""
 
 

@@ -305,6 +305,46 @@ tr = a.ask("哪些課有期末報告？")
 check("「有期末報告」→ check_assessment(has)，共 67 門", tr["evidence"][0]["tool"] == "check_assessment"
       and tr["answer"].startswith("共 67 門"), tr["answer"][:30])
 
+print("22. 比較／衝堂（compare_courses）")
+a = Assistant(hub=hub, llm=None, log=False)
+tr = a.ask("741436 跟 741492 會衝堂嗎")
+check("衝堂：指出 [741436] 和 [741492] 週一 E3,E4", tr["verified"] and "衝堂：[741436] 和 [741492]" in tr["answer"], tr["answer"][-120:])
+a.reset()
+tr = a.ask("吳周駿和蔡明志的程式設計概論有沒有衝堂")
+check("課名只寫一次、兩位老師 → 對到 2 門，不衝堂", tr["verified"] and "沒有重疊" in tr["answer"]
+      and "[749446]" in tr["answer"] and "[747780]" in tr["answer"], tr["answer"][:80])
+a.reset()
+tr = a.ask("程式設計概論和Python程式設計實務會不會衝堂")
+check("同名 9 個班 → 不猜，請學生指定", tr["verified"] and "有 9 個班" in tr["answer"], tr["answer"][:60])
+a.reset()
+tr = a.ask("幫我檢查衝堂")
+check("找不到兩門課 → 請學生說是哪兩門", not tr["evidence"] and tr["answer"].startswith("請告訴我要比較"))
+a.reset()
+tr = a.ask("我想找比較輕鬆的課")
+check("「比較輕鬆」不是比較兩門課 → 照原本流程", not any(e["tool"] == "compare_courses" for e in tr["evidence"]))
+ev = [{"tool": "compare_courses", "args": {}, "result": hub.call("compare_courses", {"items": [{"id": 741436}, {"id": 741492}]})}]
+v = verifier.verify("比較 2 門課：\n- [741436] 程式設計概論｜許經典｜2 學分\n- [741492] 表演藝術規劃實務｜郭銘勻｜2 學分\n這兩門不衝堂。",
+                    ev, catalog, "741436 跟 741492 會衝堂嗎")
+check("Verifier 攔下「不衝堂」（其實衝堂）", not v["ok"] and any("衝堂" in p for p in v["problems"]), v["problems"])
+
+print("23. 英文提問（en_query，離線也能用）")
+a = Assistant(hub=hub, llm=None, log=False)
+for q, start in [("Electives with 3 or more credits on Friday evening", "共 4 門"),
+                 ("Which courses have no final exam?", "共 192 門"),
+                 ("How many credits is Introduction to Programming?", "共 9 門"),
+                 ("English-taught courses", "共 55 門"),
+                 ("Is there a quantum computing course?", "查無資料")]:
+    a.reset()
+    tr = a.ask(q)
+    check(f"{q} → {start}", tr["verified"] and tr["answer"].startswith(start) and tr.get("question_original") == q,
+          tr["question"] + " / " + tr["answer"][:30])
+a.reset()
+a.ask("Who teaches Computer Programming I for CSIE 1B?")
+tr = a.ask("When does it meet?")
+check("英文追問接回同一門 [743463]", tr["evidence"] and tr["evidence"][0]["args"].get("course_id") == 743463)
+tr = Assistant(hub=hub, llm=None, log=False).ask("程式設計概論是幾學分？")
+check("中文問題不會被轉換", "question_original" not in tr)
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

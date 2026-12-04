@@ -75,8 +75,42 @@ def has_data(evidence):
     return False
 
 
+WEEK = {"1": "一", "2": "二", "3": "三", "4": "四", "5": "五", "6": "六", "7": "日"}
+
+
+def compose_compare(r):
+    """比較／衝堂的回答：每一句都來自 compare_courses 的結果。"""
+    if not r.get("courses") and not r.get("ambiguous"):
+        return NO_DATA + ("：" + "、".join(f"「{x}」" for x in r["not_found"]) if r.get("not_found") else "")
+    out = []
+    for a in r.get("ambiguous") or []:
+        out.append(f"「{a['ref']}」有 {a['count']} 個班，請告訴我是哪一班（課號、老師或開課班級）：")
+        out += [_line(c) for c in a["options"]]
+    for x in r.get("not_found") or []:
+        out.append(f"「{x}」：查無資料")
+    courses = r.get("courses") or []
+    if len(courses) >= 2:
+        out.append(f"比較 {len(courses)} 門課：")
+    elif courses:
+        out.append("目前只對到 1 門課，還需要另一門才能比較：")
+    out += [_line(c) for c in courses]
+    if len(courses) >= 2:
+        if r.get("conflicts"):
+            for cf in r["conflicts"]:
+                when = "、".join(f"週{WEEK.get(s['weekday'], s['weekday'])} {','.join(s['sections'])}"
+                                 for s in cf["slots"])
+                out.append(f"衝堂：[{cf['a']}] 和 [{cf['b']}] 都在 {when} 上課。")
+        else:
+            out.append("這幾門課的上課時間沒有重疊（不衝堂）。")
+        out.append(f"（判斷依據：{r.get('basis')}）")
+    return "\n".join(out) if out else NO_DATA
+
+
 def compose_safe(question, evidence):
     """不用 LLM：直接把工具資料排成回答（每一個數字都來自工具）。"""
+    for ev in evidence:
+        if ev["tool"] == "compare_courses" and not ev["result"].get("error"):
+            return compose_compare(ev["result"])
     if not has_data(evidence):
         return NO_DATA
     out = []

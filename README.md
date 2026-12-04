@@ -33,11 +33,21 @@ Full KPI definitions: [KPI.md](KPI.md). Latest before/after results: [docs/eval_
 | Median / slowest response time | 4.34 s / 13.16 s (target: median ≤ 10 s) | LLM mode benchmark, 2026-12-04 | same |
 | Benchmark, offline fallback | 38 of 38; 0 of 177 listed course IDs wrong | Offline rule mode, 2026-12-04 | [docs/benchmark_system2_offline.md](docs/benchmark_system2_offline.md) |
 | Failure cases, offline fallback | 9 of 9 | Offline rule mode, 2026-12-04 | [docs/eval_system2_offline.md](docs/eval_system2_offline.md) |
-| Automated checks (fake LLM, no API key) | 72 of 72 | 2026-12-04 | `tests/test_system2.py` |
+| Automated checks (fake LLM, no API key) | 85 of 85 | 2026-12-04 | `tests/test_system2.py` |
 
 The first LLM-mode benchmark run on 2026-12-04 scored 36 of 38; the two failures and their fixes are in [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The slowest answers are the ones where the Verifier blocked a draft and the Answer agent rewrote it.
 
 Poster: [A3 poster (PDF)](docs/%5BGroup_05%5D_FJU_Course_Assistant_Poster.pdf), source in `docs/poster/`. Backup demo video (offline mode, 89 s): `docs/Group_05_Demo_Backup.mp4`.
+
+## Features for students
+
+- **Ask in Chinese or English.** English questions are turned into Chinese conditions by `src/en_query.py` (rules, no LLM, so it also works offline): official English course names (e.g. "Introduction to Programming"), department names, credits, weekdays, exams, "English-taught", "not related to programming". The check log shows how the question was understood.
+- **Compare courses and check for time clashes.** 「749446 和 743463 有沒有衝堂？」, 「吳周駿和蔡明志的程式設計概論有沒有衝堂」 or 「比較這兩門」 call `compare_courses`. A course name with several sections is never guessed: the student is asked which section. The answer is built straight from the tool data and the Verifier checks every clash claim.
+- **My timetable.** 「＋ 加入課表」 under an answer adds a course; 「我的課表」 (top right) shows a weekly grid with clashes in red, total credits, and 「比較這幾門」, which asks the assistant to compare them. It lives in the browser session only and does not change the question-answering pipeline.
+- **Every course links to its official syllabus** (outline.fju.edu.tw, Chinese or English page), so students can check the source themselves.
+- **Full lists.** When an answer shows 10 of N courses, 「顯示全部 N 門」 lists them all (same tool, same conditions, up to 100).
+- **Honest about coverage.** 「查無資料」 says the system covers 479 sections of term 115-1, not every FJU course, and links to the official search.
+- **Chinese / English interface, light / dark background** (top right and the ⋮ menu).
 
 ## How System 2 works
 
@@ -46,7 +56,7 @@ One question passes through four agents and three MCP servers:
 1. **Guard** (rules) flags prompt-injection phrases such as 「忽略之前的指示」. The question is treated as data; its instructions are never executed.
 2. **Router agent** (LLM) chooses which MCP tool to call using native tool calling: the tool list it sees is the list the MCP servers declare (names, descriptions, input schemas), so a new tool needs no prompt change. Before routing, the `match_terms` tool finds the course names, teachers and departments in the question that really exist in the database, and the Router is told to copy them. Every text argument is then grounded: it must appear in the question or the database lists, or it is replaced or dropped. A follow-up such as 「那它幾點上課？」 reuses the course ID from the previous turn; if the previous answer listed several courses, the assistant asks which one, and the student can answer with a course ID, a teacher, a class (「資工一乙那班」) or 「第 2 門」. If the LLM output is invalid, rule-based routing takes over.
 3. **MCP tools** return exact data:
-   - `course-sql`: `filter_courses`, `list_sections`, `get_course`, `check_assessment`, `match_terms`, plus resources `courses://catalog` and `courses://stats`. Read-only SQL; every list comes with the exact total `count`.
+   - `course-sql`: `filter_courses`, `list_sections`, `get_course`, `check_assessment`, `compare_courses`, `match_terms`, plus resources `courses://catalog` and `courses://stats`. Read-only SQL; every list comes with the exact total `count`.
    - `course-search`: `search_courses` (BM25 + bge-m3 vectors fused by Reciprocal Rank Fusion) and `index_status`. A short topic such as 「區塊鏈」 must appear as a whole word in an outline; vector-only matches need a higher similarity. Results are marked as not exhaustive.
    - `fju-sync`: `sync_status`, `check_outline_updates`, `refresh_course`. Keeps the data honest: compares a course with the live FJU outline system and, only with `confirm=true`, writes the new version. These tools are hidden from the Router, so a student's question never triggers a write; they are used from the app's 「資料同步」 panel.
 4. **Answer agent** (LLM) writes only a short summary and picks which course IDs to show; the course lines themselves (`[課號] 課名｜老師｜學分｜…`) are rendered from the tool data, so names and numbers cannot be misspelled.
@@ -101,7 +111,7 @@ Other commands (run from the project root):
 
 ```bash
 python src/pipeline.py "推薦 3 學分以上的選修課"   # one question, with the full trace
-python tests/test_system2.py                        # 72 automated checks, no API key needed
+python tests/test_system2.py                        # 85 automated checks, no API key needed
 python src/eval_system2.py                          # before/after report → docs/eval_system2.md
 python src/benchmark_system2.py                     # 38-question benchmark → docs/benchmark_system2.md
 python src/tune_search.py                           # vector threshold calibration (needs API key)
@@ -118,6 +128,9 @@ To use the MCP servers from another MCP client (for example Claude Desktop), poi
 - 「沒有期末考」 is judged from the official 學習評量 list; an exam that is not listed is not proof that none exists. The tools state this basis in every answer.
 - The Verifier checks facts it can compare with data: course IDs, names, teachers, credits, totals, weekdays, assessment items and quoted names. A wrong claim that uses none of these (for example a made-up description of a course's content) is not caught.
 - Topic search is judged against keyword lists we wrote by hand; relevance for open questions such as 「我想學網頁開發」 is approximate.
+- The database holds 479 sections collected by keyword, not every course at FJU, so 「查無資料」 can mean "not in our data"; the answer says so.
+- English questions work for the phrases `src/en_query.py` knows; teacher names have no English form and must be typed in Chinese.
+- Time clashes are judged by weekday and period only; odd/even-week courses are not distinguished.
 - After `refresh_course` writes new data, the vector index is out of date until `python rag_core.py build` is run; `sync_status` reports this.
 
 ## Team contribution

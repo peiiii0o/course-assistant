@@ -330,10 +330,73 @@ def _redirect(call, terms, notes):
     return call
 
 
+COMPARE_STRONG = re.compile(r"衝堂|衝突|撞(課|堂)|時間重疊|重疊|比較一下|比較這|比一比|差在哪|差別|差異")
+COMPARE_WEAK = re.compile(r"比較|哪(一)?(門|個|堂)(比較)?好|[vV][sS]\.?")
+COMPARE_SPLIT = re.compile(r"和|跟|與|及|還有|、|,|，|或|還是|[vV][sS]\.?")
+THESE = re.compile(r"這兩門|這兩堂|這幾門|這些課|它們|上面(的|那些)?課|這兩個")
+
+
+def _longest_hits(text, names):
+    """找出文字中出現的名稱（長的優先，不重疊），依出現位置排序。"""
+    hits, taken = [], [False] * len(text)
+    for n in sorted({x for x in names if x}, key=len, reverse=True):
+        start = 0
+        while (i := text.find(n, start)) >= 0:
+            if not any(taken[i:i + len(n)]):
+                hits.append((i, n))
+                for j in range(i, i + len(n)):
+                    taken[j] = True
+            start = i + 1
+    return [n for _, n in sorted(hits)]
+
+
+def compare_plan(question, catalog, last_courses=()):
+    """「A 和 B 有沒有衝堂」「比較這兩門」→ compare_courses。不是比較類問題回傳 None（照原本流程）。"""
+    q = _norm(question)
+    strong, weak = COMPARE_STRONG.search(q), COMPARE_WEAK.search(q)
+    if not strong and not weak:
+        return None
+    items = [{"id": int(x)} for x in re.findall(r"(?<!\d)(\d{6})(?!\d)", q)]
+    if len(items) < 2:
+        names = [n for n in catalog.get("course_names", []) if len(n) >= 3]
+        teachers = catalog.get("teachers", [])
+        all_names = _longest_hits(q, names)
+        items = []
+        for seg in COMPARE_SPLIT.split(q):
+            seg_names, seg_teachers = _longest_hits(seg, names), _longest_hits(seg, teachers)
+            seg_ids = re.findall(r"(?<!\d)(\d{6})(?!\d)", seg)
+            if seg_ids:
+                items.append({"id": int(seg_ids[0])})
+            elif seg_names or seg_teachers:
+                it = {}
+                if seg_names:
+                    it["name"] = seg_names[0]
+                if seg_teachers:
+                    it["teacher"] = seg_teachers[0]
+                items.append(it)
+        if len(set(all_names)) == 1:              # 「吳周駿和許經典的程式設計概論」：課名只寫一次
+            for it in items:
+                if "id" not in it:
+                    it.setdefault("name", all_names[0])
+    if len(items) < 2 and THESE.search(q) and 2 <= len(last_courses) <= 5:
+        items = [{"id": int(c["id"])} for c in last_courses]
+    if len(items) >= 2:
+        return {"calls": [{"tool": "compare_courses", "args": {"items": items[:5]}}],
+                "reason": f"比較 {len(items[:5])} 門課並檢查衝堂"}
+    if strong:
+        return {"calls": [], "clarify_text": "請告訴我要比較哪兩門課（課號、課名或老師），"
+                                            "例如「749446 和 743463 有沒有衝堂？」",
+                "reason": "要比較或檢查衝堂，但問題裡找不到兩門課"}
+    return None
+
+
 def route(question, tools, catalog, llm=None, last_courses=(), terms=None):
     """回傳 {"calls": [...], "reason": str, "by": "llm"|"rules", "injection": [...]}"""
     injection = detect_injection(question)
     last_ids = [c["id"] for c in last_courses]
+    cmp = compare_plan(question, catalog, last_courses)
+    if cmp:                                   # 比較／衝堂：課號與課名由規則對到資料庫，不讓 LLM 改寫
+        return {**cmp, "by": "rules", "injection": injection}
     rule_plan = rule_route(question, catalog, last_ids, last_courses)
 
     # 追問（它、那門…）由規則處理：課號來自上一輪的工具結果，不讓 LLM 重寫
