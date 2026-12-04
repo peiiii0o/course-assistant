@@ -228,8 +228,26 @@ def check_assessment(
     has_sql = ("c.jonCouSn IN (SELECT jonCouSn FROM methods WHERE mName = '學習評量' AND method_name LIKE ?)")
     # 只比較「有評量清單」的課，避免把沒資料的課誤判成沒有期末考
     listed = "c.jonCouSn IN (SELECT jonCouSn FROM methods WHERE mName = '學習評量')"
-    where = f"{listed} AND " + (has_sql if mode == "has" else "NOT " + has_sql)
     with _conn() as conn:
+        items = [r[0] for r in conn.execute(
+            "SELECT DISTINCT method_name FROM methods WHERE mName = '學習評量' AND method_name LIKE ?",
+            [f"%{keyword}%"])]
+        if not items:
+            # 官方清單沒有這個項目名稱（例如「期末報告」，清單用的是「書面報告」）：
+            # 若照清單查，「有」會變成 0 門、「沒有」會變成全部的課，兩種都是錯的。
+            if mode == "has":
+                text_sql = "c.jonCouSn IN (SELECT jonCouSn FROM outlines WHERE text LIKE ?)"
+                out = _result(conn, text_sql, [f"%{keyword}%"], limit)
+                out["basis"] = (f"官方『學習評量』清單沒有「{keyword}」這個項目；"
+                                f"以上是課程大綱內文有提到「{keyword}」的課")
+                out["matched_in"] = "outline_text"
+            else:
+                out = {"count": 0, "returned": 0, "truncated": False, "courses": [], "note": NO_DATA,
+                       "basis": f"官方『學習評量』清單沒有「{keyword}」這個項目，無法判斷哪些課沒有"}
+            out["keyword"], out["mode"] = keyword, mode
+            out["courses_with_assessment_list"] = _count(conn, listed, [])
+            return out
+        where = f"{listed} AND " + (has_sql if mode == "has" else "NOT " + has_sql)
         out = _result(conn, where, [f"%{keyword}%"], limit)
         out["keyword"], out["mode"] = keyword, mode
         out["courses_with_assessment_list"] = _count(conn, listed, [])
@@ -237,6 +255,7 @@ def check_assessment(
         return out
 
 
+_LANG_PHRASE = re.compile(r"全英(?:文|語)?|(?:英文|英語)(?:授課|教學)")
 _DEPT_SUFFIX = re.compile(r"(學士後系|學程系|學程|系)?[一二三四五六七八九甲乙丙丁戊A-Za-z0-9]*$")
 
 
@@ -262,11 +281,12 @@ def match_terms(text: str) -> dict:
         teachers = [r[0] for r in conn.execute(
             "SELECT DISTINCT tchCNa FROM courses WHERE length(tchCNa) >= 2 AND instr(?, tchCNa) > 0", [text])]
         depts = set()
+        dtext = _LANG_PHRASE.sub("", text)    # 「全英文授課」的「英文」是授課語言，不是英文系
         for (d,) in conn.execute("SELECT DISTINCT dept_class FROM outline_fields WHERE dept_class IS NOT NULL"):
             full, stem = d.strip(), _DEPT_SUFFIX.sub("", d.strip())
-            if len(full) >= 3 and full in text:
+            if len(full) >= 3 and full in dtext:
                 depts.add(full)               # 完整班級，例如「資工一乙」
-            elif len(stem) >= 2 and stem in text:
+            elif len(stem) >= 2 and stem in dtext:
                 depts.add(stem)               # 系所簡稱，例如「資工」
     return {"courses": _longest_only(courses), "teachers": _longest_only(teachers), "depts": _longest_only(depts)}
 

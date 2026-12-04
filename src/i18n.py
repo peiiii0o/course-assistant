@@ -18,6 +18,13 @@ DB_PATH = Path(__file__).resolve().parents[1] / "courses.db"
 TEXT = {
     "zh": {
         "page_title": "輔仁大學 課程大綱查詢",
+        "subtitle": "每個回答都先和官方課程大綱資料核對",
+        "chip_term": "{terms} 學期", "chip_n": "{n} 門課",
+        "hello_title": "想找什麼課？",
+        "hello_rule": "資料裡沒有的，會直接告訴你「查無資料」，不會亂猜",
+        "try": "試試看",
+        "nodata_title": "查無資料",
+        "nodata_body": "課程大綱資料裡沒有符合的課程，所以不推測、也不推薦其他課。",
         "title": "輔仁大學　課程大綱查詢",
         "stats": "{terms} 學期 · {n} 門課",
         "hello": "嗨，我可以幫你查輔大這學期的課程大綱：開課時間、學分、老師、考試和評分方式都可以問。"
@@ -63,6 +70,13 @@ TEXT = {
     },
     "en": {
         "page_title": "FJU Course Syllabus Search",
+        "subtitle": "Every answer is checked against the official syllabus data",
+        "chip_term": "Term {terms}", "chip_n": "{n} courses",
+        "hello_title": "Looking for a course?",
+        "hello_rule": "If the data has no answer, it says “No data found” instead of guessing",
+        "try": "Try",
+        "nodata_title": "No data found",
+        "nodata_body": "No course in the syllabus data matches, so nothing is guessed or suggested instead.",
         "title": "Fu Jen Catholic University · Course Syllabus Search",
         "stats": "Term {terms} · {n} courses",
         "hello": "Hi! I can look up this term's FJU course syllabi: class times, credits, teachers, exams and "
@@ -352,6 +366,9 @@ def en_summary(tr, shown):
                             "in the official assessment list")
                 elif ev["args"].get("mode", "lacks") == "lacks":
                     head = f"{n} course{'s' if n != 1 else ''} have no \"{item}\" in the official assessment list"
+                elif r.get("matched_in") == "outline_text":
+                    head = (f"{n} course{'s' if n != 1 else ''} mention \"{item}\" in the syllabus text "
+                            "(it is not an item in the official assessment list)")
                 else:
                     head = f"{n} course{'s' if n != 1 else ''} list \"{item}\" in the official assessment list"
             elif tool == "list_sections":

@@ -283,6 +283,18 @@ tr = a.ask("程式設計概論是幾學分？")
 check("暫停期間不再呼叫 LLM（不拖慢回答）", ql.calls == n and "學分分布" in tr["answer"])
 check("介面顯示離線模式", "LLM 暫停" in a.mode, a.mode)
 
+print("20. 2026-12-04 LLM 模式 benchmark 的兩個錯誤")
+tr = run(FakeLLM([plan("filter_courses", language="全英文", dept="英文", limit=30), "{}"]), "有哪些全英文授課的課程？")
+args = tr["evidence"][0]["args"] if tr["evidence"] else {}
+check("F8：「全英文」裡的「英文」不當成英文系", "dept" not in args, args)
+check("F8：回答 55 門全英文授課", tr["answer"].startswith("共 55 門") and tr["verified"], tr["answer"][:40])
+check("英文系仍可指定系所", hub.call("match_terms", {"text": "英文系有什麼全英文授課的課？"})["depts"] == ["英文"])
+tr = run(FakeLLM([plan("check_assessment", keyword="期末報告", mode="has", limit=30), "{}"]), "哪些課有期末報告？")
+check("T6：評量清單沒有「期末報告」項目 → 改查大綱內文，67 門", tr["answer"].startswith("共 67 門") and tr["verified"], tr["answer"][:60])
+check("T6：說明判斷依據是大綱內文", "大綱內文" in tr["answer"], tr["answer"][-80:])
+r = hub.call("check_assessment", {"keyword": "期末報告", "mode": "lacks"})
+check("「沒有期末報告」無法依清單判斷 → 查無資料，不會變成全部的課", r["count"] == 0 and "無法判斷" in r["basis"], r.get("count"))
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

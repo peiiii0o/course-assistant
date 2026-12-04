@@ -24,6 +24,21 @@ Our System 1 prototype (naive vector RAG) failed 5 of 6 test questions: it misse
 
 Full KPI definitions: [KPI.md](KPI.md). Latest before/after results: [docs/eval_system2.md](docs/eval_system2.md).
 
+## Results
+
+| Measure | Result | Mode and date | Report |
+|---|---|---|---|
+| System 1 failure cases fixed | 9 of 9 | LLM mode (Llama 3.3 70B), 2026-12-04 | [docs/eval_system2.md](docs/eval_system2.md) |
+| Benchmark (33 midterm questions + 5 off-topic) | 38 of 38; 0 of 175 listed course IDs wrong; Verifier blocked 19 drafts | LLM mode, 2026-12-04 | [docs/benchmark_system2.md](docs/benchmark_system2.md) |
+| Median / slowest response time | 4.34 s / 13.16 s (target: median ≤ 10 s) | LLM mode benchmark, 2026-12-04 | same |
+| Benchmark, offline fallback | 38 of 38; 0 of 177 listed course IDs wrong | Offline rule mode, 2026-12-04 | [docs/benchmark_system2_offline.md](docs/benchmark_system2_offline.md) |
+| Failure cases, offline fallback | 9 of 9 | Offline rule mode, 2026-12-04 | [docs/eval_system2_offline.md](docs/eval_system2_offline.md) |
+| Automated checks (fake LLM, no API key) | 70 of 70 | 2026-12-04 | `tests/test_system2.py` |
+
+The first LLM-mode benchmark run on 2026-12-04 scored 36 of 38; the two failures and their fixes are in [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The slowest answers are the ones where the Verifier blocked a draft and the Answer agent rewrote it.
+
+Poster: [A3 poster (PDF)](docs/%5BGroup_05%5D_FJU_Course_Assistant_Poster.pdf), source in `docs/poster/`. Backup demo video (offline mode, 89 s): `docs/Group_05_Demo_Backup.mp4`.
+
 ## How System 2 works
 
 One question passes through four agents and three MCP servers:
@@ -86,7 +101,7 @@ Other commands (run from the project root):
 
 ```bash
 python src/pipeline.py "推薦 3 學分以上的選修課"   # one question, with the full trace
-python tests/test_system2.py                        # 64 automated checks, no API key needed
+python tests/test_system2.py                        # 70 automated checks, no API key needed
 python src/eval_system2.py                          # before/after report → docs/eval_system2.md
 python src/benchmark_system2.py                     # 38-question benchmark → docs/benchmark_system2.md
 python src/tune_search.py                           # vector threshold calibration (needs API key)
@@ -107,12 +122,12 @@ To use the MCP servers from another MCP client (for example Claude Desktop), poi
 
 ## Team contribution
 
-| Member | Responsibilities | Contribution |
+| Member | Module presented at the demo | Main files |
 |---|---|---|
-| 林軒宏 | TBD | TBD |
-| 陳沛慈 | TBD | TBD |
-| 郭昭佑 | TBD | TBD |
-| 張齊祐 | TBD | TBD |
+| 林軒宏 | Problem definition, data collection, System 1 diagnosis | `fju_list_scraper.py`, `fju_outline_fetcher.py`, `courses.db`, `VERIFICATION_LOG.md` |
+| 陳沛慈 | MCP servers: exact SQL tools, hybrid search, data sync | `src/mcp_servers/`, `src/mcp_hub.py`, `MCP.md` |
+| 郭昭佑 | Guard, Router agent, argument grounding, offline fallback | `src/router_agent.py`, `src/pipeline.py`, `src/llm.py` |
+| 張齊祐 | Answer agent, Verifier, tests and evaluation | `src/answer_agent.py`, `src/verifier.py`, `tests/`, `src/eval_system2.py` |
 
 ## Data and credentials
 

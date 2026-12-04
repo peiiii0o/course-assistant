@@ -250,6 +250,9 @@ def _rule_args(rule_plan):
     return out
 
 
+LANG_PHRASE = re.compile(r"全英(?:文|語)?|(?:英文|英語)(?:授課|教學)")
+
+
 def _ground_value(key, value, question, catalog, rule_args):
     """回傳 (落地後的值或 None, 說明或 None)。"""
     if key == "query":
@@ -267,6 +270,9 @@ def _ground_value(key, value, question, catalog, rule_args):
             close = difflib.get_close_matches(v, ENUMS[key], n=1, cutoff=0.5)
             fix = close[0] if close else None
         return fix, f"{key}「{v}」不是合法值 → {fix or '刪除'}"
+    if key == "dept" and v and v not in LANG_PHRASE.sub("", question):
+        fix = rule_args.get("dept")
+        return fix, f"dept「{v}」只出現在授課語言（如「全英文」）裡，不是系所 → {fix or '刪除'}"
     if v and v in question:
         return v, None                             # 使用者原話裡有 → 可信
     fix = rule_args.get(key)

@@ -32,52 +32,115 @@ LANG = st.session_state.lang
 st.set_page_config(page_title=t(LANG, "page_title"), layout="wide")
 
 # ---------- 樣式：學校查詢系統的樣子，不是聊天機器人 ----------
-NAVY = "#1d3557"
+NAVY = "#1b2a4a"
 st.markdown(f"""
 <style>
-html, body, [class*="css"], .stMarkdown, input, button {{
-  font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+html, body, [class*="css"], .stMarkdown, input, textarea, button {{
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
 }}
+.stApp {{ background: #f4f5f8; }}
 [data-testid="stAppDeployButton"] {{ display: none; }}
-.block-container {{ padding-top: 3.4rem; padding-bottom: 6rem; max-width: 980px; }}
+[data-testid="stHeader"] {{ background: transparent; }}
+[data-testid="stStatusWidget"] {{ visibility: hidden; }}
+.block-container {{ padding-top: 2.6rem; padding-bottom: 7rem; max-width: 1000px; }}
+[data-testid="stBottomBlockContainer"] {{ max-width: 1000px; background: transparent; }}
+[data-testid="stBottom"] > div {{ background: linear-gradient(to top, #f4f5f8 70%, rgba(244,245,248,0)); }}
+
+/* 頁首 */
 .topbar {{
-  background: {NAVY}; color: #fff; padding: 14px 22px; border-radius: 4px;
-  display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px;
+  background: linear-gradient(120deg, {NAVY} 0%, #24406e 100%); color: #fff;
+  padding: 22px 28px; border-radius: 14px; margin-bottom: 22px;
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  box-shadow: 0 6px 20px rgba(27,42,74,.18);
 }}
-.topbar .t {{ font-size: 1.25rem; font-weight: 600; letter-spacing: .04em; }}
-.topbar .s {{ font-size: .85rem; opacity: .8; }}
-.q {{ font-size: .85rem; color: #6b7280; margin: 0 0 2px; }}
-.qtext {{ font-size: 1.15rem; font-weight: 600; color: #111827; margin: 0 0 10px; }}
-.count {{ font-size: 1rem; color: #111827; margin: 4px 0 8px; }}
-.ok {{ color: #166534; font-size: .85rem; }}
-.fix {{ color: #92400e; font-size: .85rem; }}
-.bad {{ color: #991b1b; font-size: .85rem; }}
-.muted {{ color: #6b7280; font-size: .85rem; }}
-.notice {{ border-left: 3px solid #b45309; background: #fffbeb; padding: 6px 12px;
-          font-size: .88rem; color: #78350f; margin: 6px 0 10px; }}
-.course-h {{ font-size: 1.2rem; font-weight: 600; margin: 4px 0 2px; }}
-.course-m {{ color: #374151; font-size: .92rem; margin-bottom: 12px; }}
-.tag {{ display: inline-block; border: 1px solid #d1d5db; border-radius: 3px;
-       padding: 1px 8px; margin: 0 6px 6px 0; font-size: .82rem; color: #374151; }}
-table.ct {{ width: 100%; border-collapse: collapse; font-size: .9rem; margin: 4px 0 10px; }}
-table.ct th {{ background: #f1f4f8; color: {NAVY}; font-weight: 600; text-align: left;
-              padding: 7px 10px; border-bottom: 2px solid {NAVY}; white-space: nowrap; }}
-table.ct td {{ padding: 6px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }}
-table.ct tr:hover td {{ background: #f9fafb; }}
+.topbar .brand {{ display: flex; align-items: center; gap: 14px; }}
+.topbar .logo {{ width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.14);
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; }}
+.topbar .t {{ font-size: 1.35rem; font-weight: 700; letter-spacing: .03em; line-height: 1.2; }}
+.topbar .sub {{ font-size: .86rem; opacity: .78; margin-top: 2px; }}
+.topbar .chips {{ display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }}
+.topbar .chip {{ background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22);
+  border-radius: 999px; padding: 4px 12px; font-size: .8rem; white-space: nowrap; }}
+
+/* 歡迎卡 */
+.hello {{ background: #fff; border: 1px solid #e3e6ec; border-radius: 16px; padding: 22px 24px;
+  margin: 4px 0 14px; color: #374151; line-height: 1.7; box-shadow: 0 2px 10px rgba(17,24,39,.04); }}
+.hello h4 {{ margin: 0 0 6px; font-size: 1.1rem; color: {NAVY}; font-weight: 700; }}
+.hello .rule {{ display: inline-block; margin-top: 10px; background: #eef6f4; color: #1d6b62;
+  border-radius: 8px; padding: 4px 10px; font-size: .85rem; }}
+.try {{ font-size: .85rem; color: #6b7280; margin: 6px 0 6px 2px; }}
+div[class*="st-key-quick-"] button {{ background: #fff; border: 1px solid #d6dbe4; border-radius: 999px;
+  color: {NAVY}; font-size: .9rem; padding: 6px 12px; transition: all .15s; }}
+div[class*="st-key-quick-"] button:hover {{ border-color: {NAVY}; background: #eef2f9; color: {NAVY}; }}
+
+/* 對話 */
+.me {{ display: flex; justify-content: flex-end; margin: 22px 0 10px; }}
+.me .bubble {{ background: {NAVY}; color: #fff; padding: 10px 16px; border-radius: 16px 16px 4px 16px;
+  max-width: 72%; font-size: .98rem; line-height: 1.55; box-shadow: 0 3px 10px rgba(27,42,74,.15); }}
+div[class*="st-key-bot-"] {{ background: #fff; border: 1px solid #e3e6ec; border-radius: 16px 16px 16px 4px;
+  padding: 18px 22px 12px; box-shadow: 0 2px 12px rgba(17,24,39,.05); }}
+.count {{ font-size: 1.02rem; color: #111827; margin: 0 0 12px; line-height: 1.65; }}
+.count b {{ color: {NAVY}; }}
+.nodata {{ display: flex; gap: 12px; align-items: center; background: #f8f9fb; border: 1px dashed #cfd5df;
+  border-radius: 12px; padding: 14px 16px; color: #374151; margin-bottom: 10px; }}
+.nodata .ic {{ width: 34px; height: 34px; border-radius: 50%; background: #e8ebf1; display: flex;
+  align-items: center; justify-content: center; color: #6b7280; font-weight: 700; flex: none; }}
+.nodata b {{ display: block; color: #111827; font-size: 1.05rem; }}
+.nodata span {{ font-size: .85rem; color: #6b7280; }}
+
+/* 表格 */
+.tbl {{ border: 1px solid #e3e6ec; border-radius: 12px; overflow: hidden; margin: 4px 0 12px; }}
+table.ct {{ width: 100%; border-collapse: collapse; font-size: .9rem; background: #fff; margin: 0 !important; border: none !important; }}
+table.ct th, table.ct td {{ border-left: none !important; border-right: none !important; border-top: none !important; }}
+.tbl p, .tbl div {{ margin: 0; }}
+table.ct th {{ background: #f1f3f7; color: #4b5563; font-weight: 600; font-size: .8rem; letter-spacing: .03em;
+  text-align: left; padding: 9px 12px; border-bottom: 1px solid #e3e6ec; white-space: nowrap; }}
+table.ct td {{ padding: 9px 12px; border-bottom: 1px solid #eef0f4; vertical-align: top; color: #1f2937; }}
+table.ct tr:last-child td {{ border-bottom: none; }}
+table.ct tr:hover td {{ background: #f8fafc; }}
+table.ct td:first-child {{ color: #6b7280; font-variant-numeric: tabular-nums; }}
+table.ct td:nth-child(2) {{ font-weight: 600; color: {NAVY}; }}
 table.ct .r {{ text-align: right; }}
 table.ct td.nw {{ white-space: nowrap; }}
-[data-testid="stBottomBlockContainer"] {{ max-width: 980px; }}
-table.ct tr.hl td {{ background: #fef3c7; font-weight: 600; }}
-[data-testid="stStatusWidget"] {{ visibility: hidden; }}
-.me {{ display: flex; justify-content: flex-end; margin: 18px 0 8px; }}
-.me .bubble {{ background: {NAVY}; color: #fff; padding: 9px 15px; border-radius: 14px 14px 2px 14px;
-              max-width: 70%; font-size: .97rem; line-height: 1.5; }}
-div[class*="st-key-bot-"] {{ background: #f6f7f9; border: 1px solid #e5e7eb;
-              border-radius: 14px 14px 14px 2px; padding: 14px 18px; max-width: 100%; }}
-div[class*="st-key-bot-"] table.ct {{ background: #fff; }}
-.hello {{ background: #f6f7f9; border: 1px solid #e5e7eb; border-radius: 14px 14px 14px 2px;
-         padding: 14px 18px; max-width: 92%; margin: 8px 0 14px; color: #374151; line-height: 1.6; }}
-div[data-testid="stForm"] {{ border: 1px solid #d1d5db; border-radius: 4px; padding: 14px 16px 6px; }}
+table.ct tr.hl td {{ background: #fff7e0; }}
+
+/* 狀態標籤 */
+.foot {{ display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; flex-wrap: wrap; }}
+.pill {{ display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 11px;
+  font-size: .8rem; font-weight: 600; }}
+.ok {{ background: #e7f5ee; color: #166534; }}
+.fix {{ background: #fff4e0; color: #92400e; }}
+.bad {{ background: #fdecec; color: #991b1b; }}
+.muted {{ color: #6b7280; font-size: .82rem; }}
+.notice {{ border-left: 3px solid #d97706; background: #fffbeb; padding: 8px 14px; border-radius: 0 8px 8px 0;
+  font-size: .88rem; color: #78350f; margin: 0 0 12px; }}
+
+/* 單門課詳細 */
+.course-card {{ border: 1px solid #e3e6ec; border-radius: 12px; padding: 16px 18px; margin-bottom: 12px;
+  background: linear-gradient(180deg, #f8f9fc, #fff); }}
+.course-h {{ font-size: 1.25rem; font-weight: 700; color: {NAVY}; margin: 0 0 6px; }}
+.course-h .muted {{ font-weight: 400; margin-left: 6px; }}
+.course-m {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+.tag {{ display: inline-block; background: #eef1f6; border-radius: 6px; padding: 2px 9px;
+  margin: 0 6px 6px 0; font-size: .82rem; color: #374151; }}
+.sec {{ font-size: .8rem; font-weight: 600; color: #6b7280; letter-spacing: .05em; margin: 6px 0 8px; }}
+.bar-row {{ display: grid; grid-template-columns: 1fr 140px 48px; align-items: center; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid #f0f2f5; font-size: .9rem; }}
+.bar-row.hl {{ background: #fff7e0; border-radius: 6px; padding-left: 6px; font-weight: 600; }}
+.bar {{ height: 8px; background: #eef0f4; border-radius: 999px; overflow: hidden; }}
+.bar i {{ display: block; height: 100%; background: #24406e; border-radius: 999px; }}
+.bar-row .pct {{ text-align: right; font-variant-numeric: tabular-nums; color: #374151; }}
+.slot {{ display: flex; gap: 10px; align-items: baseline; padding: 5px 0; font-size: .92rem; }}
+.slot b {{ color: {NAVY}; min-width: 2.6em; }}
+
+/* 輸入框與其他 */
+[data-testid="stChatInput"] {{ border-radius: 14px; box-shadow: 0 4px 16px rgba(17,24,39,.08); }}
+[data-testid="stExpander"] details {{ border: none; }}
+[data-testid="stExpander"] summary {{ font-size: .85rem; color: #6b7280; }}
+div[data-testid="stForm"] {{ border: 1px solid #d1d5db; border-radius: 10px; padding: 14px 16px 6px; }}
+.st-key-lang_pick {{ display: flex; justify-content: flex-end; margin-bottom: -6px; }}
+.st-key-lang_pick button {{ font-size: .8rem; }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -132,7 +195,7 @@ def html_table(rows, cols, right=(), wrap=(), mark=lambda r: False):
     body = "".join(('<tr class="hl">' if mark(r) else "<tr>") + "".join(
         f'<td class="{"r" if c in right else ""} {"" if c in wrap else "nw"}">{_cell(r.get(c))}</td>'
         for c in cols) + "</tr>" for r in rows)
-    st.markdown(f'<table class="ct"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>',
+    st.markdown(f'<div class="tbl"><table class="ct"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
                 unsafe_allow_html=True)
 
 
@@ -168,8 +231,11 @@ with lang_col:
         st.rerun()
 st.markdown(f"""
 <div class="topbar">
-  <span class="t">{t(LANG, "title")}</span>
-  <span class="s">{t(LANG, "stats", terms=", ".join(stats["terms"]), n=stats["courses"])}</span>
+  <div class="brand"><div class="logo">輔</div>
+    <div><div class="t">{t(LANG, "title")}</div>
+    <div class="sub">{t(LANG, "subtitle")}</div></div></div>
+  <div class="chips"><span class="chip">{t(LANG, "chip_term", terms=", ".join(stats["terms"]))}</span>
+    <span class="chip">{t(LANG, "chip_n", n=stats["courses"])}</span></div>
 </div>""", unsafe_allow_html=True)
 
 # ---------- 展示模式：網址加 ?demo=1 才出現側邊欄（系統資訊、Demo 題組、System 1 對照） ----------
@@ -236,10 +302,10 @@ if DEMO:
 def status_line(tr):
     fixed = len(tr["attempts"]) > 1 or any(s["step"] == "fallback" for s in tr["steps"])
     if not tr["verified"]:
-        return f'<span class="bad">{t(LANG, "bad")}</span>'
+        return f'<span class="pill bad">{t(LANG, "bad")}</span>'
     if fixed:
-        return f'<span class="fix">{t(LANG, "fixed")}</span>'
-    return f'<span class="ok">{t(LANG, "ok")}</span>'
+        return f'<span class="pill fix">{t(LANG, "fixed")}</span>'
+    return f'<span class="pill ok">{t(LANG, "ok")}</span>'
 
 
 def _asked(item, question):
@@ -258,34 +324,37 @@ def name_cell(c):
 
 def render_detail(c, question=""):
     """只有一門課、而且有完整資料時：顯示課程詳細資訊。"""
-    zh_sub = (f' <span class="muted">{html.escape(c.get("name") or "")}</span>' if LANG == "en" else "")
-    meta = " · ".join(x for x in [
-        c.get("teacher") or "", t(LANG, "credits_unit", c=fmt_credit(c.get("credit"))),
-        i18n.course_type(c.get("type", ""), LANG), c.get("dept") or "",
-        i18n.course_lang(c.get("language", ""), LANG)] if x)
-    st.markdown(f'<div class="course-h">{html.escape(i18n.course_name(c, LANG))}'
-                f' <span class="muted">{c["id"]}</span></div>'
-                + (f'<div class="muted">{zh_sub}</div>' if zh_sub else "")
-                + f'<div class="course-m">{html.escape(meta)}</div>', unsafe_allow_html=True)
-    left, right = st.columns([3, 2])
-    item, pct = t(LANG, "item"), t(LANG, "pct")
+    zh_sub = (f'<div class="muted" style="margin:-2px 0 6px">{html.escape(c.get("name") or "")}</div>'
+              if LANG == "en" else "")
+    tags = [c.get("teacher"), t(LANG, "credits_unit", c=fmt_credit(c.get("credit"))),
+            i18n.course_type(c.get("type", ""), LANG), c.get("dept"), i18n.course_lang(c.get("language", ""), LANG)]
+    st.markdown(f'<div class="course-card"><div class="course-h">{html.escape(i18n.course_name(c, LANG))}'
+                f'<span class="muted">{c["id"]}</span></div>{zh_sub}<div class="course-m">'
+                + "".join(f'<span class="tag">{html.escape(str(x))}</span>' for x in tags if x)
+                + '</div></div>', unsafe_allow_html=True)
+    left, right = st.columns([3, 2], gap="large")
     with left:
-        st.markdown(f"**{t(LANG, 'assess')}**")
+        st.markdown(f'<div class="sec">{t(LANG, "assess")}</div>', unsafe_allow_html=True)
         if c.get("assessment"):
-            html_table([{item: i18n.assess_item(a["item"], LANG), pct: f"{a['percent']:g}%", "_zh": a["item"]}
-                        for a in c["assessment"]],
-                       [item, pct], right=(pct,), wrap=(item,),
-                       mark=lambda r: _asked(r["_zh"], question))
+            rows = "".join(
+                f'<div class="bar-row{" hl" if _asked(a["item"], question) else ""}">'
+                f'<span>{html.escape(i18n.assess_item(a["item"], LANG))}</span>'
+                f'<span class="bar"><i style="width:{min(float(a["percent"] or 0), 100):g}%"></i></span>'
+                f'<span class="pct">{float(a["percent"] or 0):g}%</span></div>'
+                for a in c["assessment"])
+            st.markdown(rows, unsafe_allow_html=True)
         else:
             st.markdown(f'<span class="muted">{t(LANG, "not_listed")}</span>', unsafe_allow_html=True)
     with right:
-        st.markdown(f"**{t(LANG, 'when_where')}**")
-        for s in c.get("schedules") or []:
-            st.markdown(f"{i18n.weekday(s['weekday'], LANG)} {s['section']}　{s.get('room') or ''}")
-        if not c.get("schedules"):
-            st.markdown(i18n.fmt_schedule(c.get("schedule"), LANG))
+        st.markdown(f'<div class="sec">{t(LANG, "when_where")}</div>', unsafe_allow_html=True)
+        slots = [f'<div class="slot"><b>{i18n.weekday(s["weekday"], LANG)}</b>'
+                 f'<span>{html.escape(s["section"])}　{html.escape(s.get("room") or "")}</span></div>'
+                 for s in c.get("schedules") or []]
+        st.markdown("".join(slots) or html.escape(i18n.fmt_schedule(c.get("schedule"), LANG)),
+                    unsafe_allow_html=True)
         if c.get("teaching_methods"):
-            st.markdown(f"**{t(LANG, 'methods')}**")
+            st.markdown(f'<div class="sec" style="margin-top:14px">{t(LANG, "methods")}</div>',
+                        unsafe_allow_html=True)
             st.markdown("".join(f'<span class="tag">{html.escape(i18n.method(m, LANG))}</span>'
                                 for m in c["teaching_methods"]), unsafe_allow_html=True)
 
@@ -297,10 +366,14 @@ def render_result(tr, courses):
         notice = i18n.INJECTION_NOTE["en"] if LANG == "en" else first.strip("（）")
         st.markdown(f'<div class="notice">{html.escape(notice)}</div>', unsafe_allow_html=True)
     shown = [courses[i] for i in ids if i in courses]
+    no_data = summary.startswith("查無資料") and not shown
     if LANG == "en" and tr["verified"]:
         summary = i18n.en_summary(tr, shown)
 
-    if summary:
+    if no_data:
+        st.markdown(f'<div class="nodata"><div class="ic">∅</div><div><b>{t(LANG, "nodata_title")}</b>'
+                    f'<span>{t(LANG, "nodata_body")}</span></div></div>', unsafe_allow_html=True)
+    elif summary:
         st.markdown(f'<div class="count">{html.escape(summary).replace(chr(10), "<br>")}</div>',
                     unsafe_allow_html=True)
     if len(shown) == 1 and shown[0].get("found"):
@@ -314,7 +387,7 @@ def render_result(tr, courses):
     if tr.get("llm_error"):
         st.markdown(f'<div class="notice">{html.escape(t(LANG, "llm_down", err=i18n.llm_error(str(tr["llm_error"]), LANG)))}</div>',
                     unsafe_allow_html=True)
-    st.markdown(f'{status_line(tr)} <span class="muted">· {t(LANG, "seconds", s=tr["latency_s"])}</span>',
+    st.markdown(f'<div class="foot">{status_line(tr)}<span class="muted">{t(LANG, "seconds", s=tr["latency_s"])}</span></div>',
                 unsafe_allow_html=True)
 
 
@@ -399,14 +472,16 @@ if st.session_state.history and not DEMO:
 for i, turn in enumerate(st.session_state.history):
     render_turn(turn, i)
 
-if not st.session_state.history and not st.session_state.get("pending"):
-    st.markdown(f'<div class="hello">{t(LANG, "hello")}</div>', unsafe_allow_html=True)
+typed = st.chat_input(t(LANG, "placeholder"))
+if not st.session_state.history and not st.session_state.get("pending") and not (typed and typed.strip()):
+    st.markdown(f'<div class="hello"><h4>{t(LANG, "hello_title")}</h4>{t(LANG, "hello")}'
+                f'<br><span class="rule">{t(LANG, "hello_rule")}</span></div>'
+                f'<div class="try">{t(LANG, "try")}</div>', unsafe_allow_html=True)
     for col, (zh_label, en_label, q) in zip(st.columns(len(i18n.QUICK)), i18n.QUICK):
         if col.button(en_label if LANG == "en" else zh_label, key=f"quick-{zh_label}", use_container_width=True):
             st.session_state.pending = [{"q": q, "en": en_label}]
             st.rerun()
 
-typed = st.chat_input(t(LANG, "placeholder"))
 queue = [{"q": typed}] if typed and typed.strip() else st.session_state.pop("pending", [])
 for item in queue:
     question = item["q"]

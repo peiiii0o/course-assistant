@@ -97,7 +97,7 @@ System 2 gives each failure to a tool or an agent: a Guard and a Router agent ch
 
 The table below comes from `python src/eval_system2.py`. Ground truth is computed by SQL written in that script, independently of the MCP servers. System 1 answers are quoted from `data/qa_log.jsonl` (47-course index, 2026-10-30); System 2 runs on all 479 courses, so the counts differ between the two columns and are not a like-for-like comparison.
 
-**Run status.** LLM mode (Llama 3.3 70B on Cloudflare for the Router and Answer agents), 2026-11-27: the first run scored 3 of 9, the second 5 of 9, and the third 9 of 9 after the fixes described below; median response time 3.55 s, slowest 8.19 s. The table shows the expected behaviour; the exact wording of each answer is in `docs/eval_system2.md`.
+**Run status.** LLM mode (Llama 3.3 70B on Cloudflare for the Router and Answer agents), 2026-11-27: the first run scored 3 of 9, the second 5 of 9, and the third 9 of 9 after the fixes described below; median response time 3.94 s, slowest 7.37 s (`docs/eval_system2.md`, run at 15:09 after the weekday fix). The table shows the expected behaviour; the exact wording of each answer is in `docs/eval_system2.md`.
 
 | ID | Question | Ground truth (SQL, 479 courses) | System 1 output (before) | System 2 output (after) | Result |
 | --- | --- | --- | --- | --- | --- |
@@ -142,7 +142,20 @@ The second case is the dangerous one: the answer 「共 479 門」 was consisten
 
 **A hallucination the 9 of 9 run still let through.** Reading the answers line by line, F-05 said 程式設計(一) meets 「星期一、星期五」; the data says Monday and Thursday. The Verifier did not check weekdays and the evaluation only checked that a weekday was mentioned. Both now check it: a weekday in the answer must be one on which the course actually meets (test 15). Lesson: a passing score is not the same as a correct answer; we still read every answer.
 
-**Known limits.** "No final exam" is judged from the official assessment list; an unlisted exam does not prove none exists. The Verifier recognises course names and teachers that exist in `courses.db`; a fully invented name with no course ID or checkable number would pass. The vector index still covers 47 of 479 courses, so `course-search` currently relies mostly on keywords.
+**Known limits.** "No final exam" is judged from the official assessment list; an unlisted exam does not prove none exists. The Verifier recognises course names and teachers that exist in `courses.db`; a fully invented name with no course ID or checkable number would pass. The vector index covers all 479 courses (checked 2026-12-04).
+
+**Offline fallback run (2026-12-04).** Re-run from a network that could not reach Cloudflare, so every question used rule-based routing and answers built from tool data: `src/eval_system2.py` 9 of 9, `src/benchmark_system2.py` 38 of 38 with 0 of 177 listed course IDs outside the ground truth, `tests/test_system2.py` 64 of 64. These show the demo still answers correctly when the LLM is unavailable; they are not LLM-mode results. Reports: `docs/eval_system2_offline.md`, `docs/benchmark_system2_offline.md`.
+
+### LLM-mode benchmark (2026-12-04): two more failures
+
+The first LLM-mode run of `src/benchmark_system2.py` scored **36 of 38**. No listed course was wrong (0 of 158 course IDs outside the ground truth), but two answers were incomplete:
+
+| ID | Question | Ground truth | What happened | Root cause | Fix |
+| --- | --- | --- | --- | --- | --- |
+| F8 | 「有哪些全英文授課的課程？」 | 55 courses | `filter_courses(language=全英文, dept=英文)` → 3 courses of the English department | 英文 in 全英文 matched the department 英文, and grounding accepted it because it appears in the question | `match_terms` and argument grounding ignore department names that only appear inside a teaching-language phrase (全英文, 英文授課); 「英文系…」 still works |
+| T6 | 「哪些課有期末報告？」 | 67 courses mention it in the outline | `check_assessment(期末報告, has)` → 0 → 「查無資料」 | The official assessment list has no item called 期末報告 (it uses 書面報告), so a correct-looking tool call returned nothing | When the keyword is not an item in the list, `check_assessment` searches the outline text for "has" (and says so), and returns 「查無資料」 for "lacks" instead of claiming every course |
+
+The T6 "lacks" case was the same pattern as the garbled 期末见 on 2026-11-27: asking the assessment list for an item it never contains makes "lacks" true for every course. Test 20 in `tests/test_system2.py` replays both failures (70 of 70 checks pass). Re-run after the fix: **38 of 38**, 0 of 175 listed course IDs wrong, median 4.34 s, slowest 13.16 s, 19 drafts blocked by the Verifier. Report: `docs/benchmark_system2.md`.
 
 ## Reflection
 
@@ -161,7 +174,7 @@ An AI assistant helped draft this log, write the test scripts and compute the gr
 - [ ] Re-run `python src/demos/demo_client.py` and `python src/demos/verifier_demo.py` and confirm the counts (90, 12, 25, 192) and the 6 Verifier outcomes
 - [ ] Re-run F-01 to F-03 in hybrid mode and add the results
 - [ ] Run `python tests/test_system2.py` (64 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
-- [ ] Rebuild the vector index for all 479 courses (`python rag_core.py build`) and re-run the evaluation
+- [ ] Run `python src/benchmark_system2.py` with Cloudflare credentials (LLM mode) and compare with the offline 38 of 38
 
 | Reviewer | Date | Items checked |
 | --- | --- | --- |
