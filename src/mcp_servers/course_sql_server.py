@@ -78,6 +78,22 @@ def _result(conn, where, params, limit):
     return out
 
 
+PERIOD_SECTIONS = {"早上": ["D1", "D2", "D3", "D4"], "下午": ["D5", "D6", "D7", "D8"], "晚上": ["E"]}
+
+
+def _slot_cond(alias, days, period):
+    """某個上課時段的條件：星期在 days 之中（有給的話）且節次落在 period（有給的話）。"""
+    parts, params = [], []
+    if days:
+        parts.append(f"TRIM({alias}.couWek) IN ({','.join('?' * len(days))})")
+        params += [str(d) for d in days]
+    if period:
+        secs = PERIOD_SECTIONS[period]
+        parts.append("(" + " OR ".join(f"{alias}.section LIKE ?" for _ in secs) + ")")
+        params += [f"%{x}%" for x in secs]
+    return " AND ".join(parts), params
+
+
 @mcp.tool()
 def filter_courses(
     name_contains: Optional[str] = None,
@@ -88,6 +104,10 @@ def filter_courses(
     req_type: Optional[Literal["必修", "選修", "通識", "輔系"]] = None,
     weekday: Optional[int] = None,
     evening: Optional[bool] = None,
+    weekdays: Optional[list[int]] = None,
+    period: Optional[Literal["早上", "下午", "晚上"]] = None,
+    exclude_weekdays: Optional[list[int]] = None,
+    exclude_period: Optional[Literal["早上", "下午", "晚上"]] = None,
     language: Optional[str] = None,
     classify: Optional[str] = None,
     programming: Optional[bool] = None,
@@ -107,6 +127,12 @@ def filter_courses(
         req_type: 必修／選修／通識／輔系。
         weekday: 星期，1=週一 … 6=週六。
         evening: True 表示有晚間節次（節次含 E）；False 表示沒有。
+        weekdays: 在「其中任一天」有課，例如「星期一或星期二」＝[1, 2]。
+        period: 有「早上（D1–D4）／下午（D5–D8）／晚上（E 節）」的課；和 weekday(s) 一起用時是同一個時段，
+            例如「星期五晚上」＝ weekday=5, period=晚上。
+        exclude_weekdays: 排除「這些天有課」的課，例如「不要星期三的課」＝[3]。
+        exclude_period: 排除「這個時段有課」的課；和 exclude_weekdays 一起用時只排除那幾天的那個時段，
+            例如「不想星期五晚上上課」＝ exclude_weekdays=[5], exclude_period=晚上（星期五白天的課仍可）。
         language: 授課語言，例如「全英文」「中英文」「中文」。
         classify: 官方分類，例如「程式設計類」「遠距教學類」「全英-專業學科類」。
         programming: 是否為官方「程式設計類」課程；False＝非程式課。
@@ -132,17 +158,22 @@ def filter_courses(
         params.append(classify)
     if programming is not None:
         where.append("c.is_programming = ?"); params.append(1 if programming else 0)
-    if weekday is not None or evening is not None:
-        cond = ["s.jonCouSn = c.jonCouSn"]
-        if weekday is not None:
-            cond.append("TRIM(s.couWek) = ?"); params.append(str(weekday))
-        if evening is True:
-            cond.append("s.section LIKE '%E%'")
-        # 同一個時段同時滿足「星期」與「晚上」，所以放在同一個 EXISTS 裡
-        if evening is False:
-            where.append("NOT EXISTS (SELECT 1 FROM schedules s2 WHERE s2.jonCouSn = c.jonCouSn AND s2.section LIKE '%E%')")
-        if len(cond) > 1:
-            where.append("EXISTS (SELECT 1 FROM schedules s WHERE " + " AND ".join(cond) + ")")
+    days = sorted({int(d) for d in (weekdays or [])} | ({int(weekday)} if weekday is not None else set()))
+    if evening is True and not period:
+        period = "晚上"
+    if evening is False and not exclude_period and not exclude_weekdays:
+        exclude_period = "晚上"
+    # 要「有」的時段：同一個時段同時滿足星期與早上／下午／晚上，所以放在同一個 EXISTS 裡
+    cond, cparams = _slot_cond("s", days, period)
+    if cond:
+        where.append(f"EXISTS (SELECT 1 FROM schedules s WHERE s.jonCouSn = c.jonCouSn AND {cond})")
+        params.extend(cparams)
+    # 要「排除」的時段：沒有任何一個時段落在那幾天／那個時段
+    xdays = sorted({int(d) for d in (exclude_weekdays or [])})
+    cond, cparams = _slot_cond("s2", xdays, exclude_period)
+    if cond:
+        where.append(f"NOT EXISTS (SELECT 1 FROM schedules s2 WHERE s2.jonCouSn = c.jonCouSn AND {cond})")
+        params.extend(cparams)
     with _conn() as conn:
         return _result(conn, " AND ".join(where), params, limit)
 

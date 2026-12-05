@@ -344,6 +344,8 @@ def router_reason(s, lang):
             "a course name can have several sections with different credits, so all sections are listed",
         "問題含有明確條件，用 SQL 精確篩選": "the question has explicit conditions, so SQL filters are used",
         "描述型問題，用關鍵字＋向量搜尋大綱": "descriptive question, so keyword + vector search over syllabi is used",
+        "問題指向前面的課，但目前沒有可沿用的課程":
+            "the question refers to an earlier course, but there is none to carry over",
     }
     if s in fixed:
         return fixed[s]
@@ -358,6 +360,9 @@ def router_reason(s, lang):
         return f"compare {m[1]} courses and check for time clashes"
     if s.startswith("要比較或檢查衝堂"):
         return "asked to compare or check clashes, but two courses could not be found in the question"
+    m = re.match(r"問題要排除「(.+)」，目前的工具無法排除這個條件", s)
+    if m:
+        return f"the question excludes \"{course_type(m[1], 'en')}\", which the tools cannot exclude yet"
     m = re.match(r"依官方評量清單找出有「(.+)」的課", s)
     if m:
         return f"find courses with \"{_item_for_keyword(m[1])}\" in the official assessment list"
@@ -394,6 +399,12 @@ def en_summary(tr, shown):
     q, answer = tr["question"], tr["answer"]
     evidence = tr.get("evidence") or []
     if not evidence:
+        m = re.match(r"目前沒辦法排除「(.+?)」這個條件", answer)
+        if m:
+            return (f"I can't exclude \"{course_type(m[1], 'en')}\" yet. Please say what you do want "
+                    "(for example, electives only) and I'll look it up.")
+        if answer.startswith("請告訴我你問的是哪一門課"):
+            return "Which course do you mean? Tell me its name, teacher or course ID and I'll look it up."
         m = re.search(r"(\d+) 門課，請告訴我是哪一門", answer)
         if m:
             return (f"My previous answer listed {m[1]} courses. Which one do you mean? "

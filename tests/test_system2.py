@@ -345,6 +345,106 @@ check("英文追問接回同一門 [743463]", tr["evidence"] and tr["evidence"][
 tr = Assistant(hub=hub, llm=None, log=False).ask("程式設計概論是幾學分？")
 check("中文問題不會被轉換", "question_original" not in tr)
 
+print("24. 對話狀態：追問與新問題的界線、查無資料後、隔離、清除、過期")
+import time as _time                                      # noqa: E402
+import pipeline as _pl                                    # noqa: E402
+
+
+def first_call(tr):
+    return (tr["evidence"][0]["tool"], tr["evidence"][0]["args"]) if tr["evidence"] else (None, {})
+
+
+a = Assistant(hub=hub, llm=None, log=False)
+a.ask("資工一乙的程式設計(一)是誰教的？")
+tool, args = first_call(a.ask("那另外推薦三學分的選修課"))
+check("單門課後「那另外推薦三學分的選修課」→ 新查詢（3 學分、選修）",
+      tool == "filter_courses" and args.get("credit_min") == 3 and args.get("req_type") == "選修", (tool, args))
+a = Assistant(hub=hub, llm=None, log=False)
+a.ask("推薦 3 學分以上的選修課")
+tr = a.ask("那另外推薦 2 學分的課")
+tool, args = first_call(tr)
+check("多門課後「那另外推薦 2 學分的課」→ 新查詢，不反問是哪一門",
+      tool == "filter_courses" and args.get("credit_max") == 2, (tool, args, tr["answer"][:40]))
+a = Assistant(hub=hub, llm=None, log=False)
+a.ask("吳周駿老師的課有期中考嗎？")
+tool, args = first_call(a.ask("那星期五的課呢？"))
+check("「那星期五的課呢？」有新條件 → 新查詢", tool == "filter_courses" and args.get("weekday") == 5, (tool, args))
+a = Assistant(hub=hub, llm=None, log=False)
+a.ask("資工一乙的程式設計(一)是誰教的？")
+tool, args = first_call(a.ask("那它幾學分？"))
+check("「那它幾學分？」仍是追問 → get_course(743463)", tool == "get_course" and args.get("course_id") == 743463, (tool, args))
+tool, args = first_call(a.ask("它是必修還是選修？"))
+check("「它是必修還是選修？」仍是追問", tool == "get_course" and args.get("course_id") == 743463, (tool, args))
+tool, args = first_call(a.ask("有沒有其它 3 學分的課"))
+check("「其它」裡的「它」不是追問", tool == "filter_courses", (tool, args))
+a = Assistant(hub=hub, llm=None, log=False)
+a.ask("資工一乙的程式設計(一)是誰教的？")
+a.ask("資工系的程式設計概論在星期幾上課？")          # 查無資料
+tr = a.ask("那它有期中考嗎？")
+check("查無資料後的「它」不會跳回兩輪前的課 → 請學生說清楚",
+      not tr["evidence"] and tr["answer"] == _pl.NEED_COURSE, (first_call(tr), tr["answer"][:40]))
+a, b = Assistant(hub=hub, llm=None, log=False), Assistant(hub=hub, llm=None, log=False)
+a.ask("資工一乙的程式設計(一)是誰教的？")
+tr = b.ask("那它在星期幾上課？")
+check("使用者 B 拿不到使用者 A 的課號", not any(e["tool"] == "get_course" for e in tr["evidence"])
+      and tr["answer"] == _pl.NEED_COURSE, tr["answer"][:40])
+a.reset()
+tr = a.ask("那它在星期幾上課？")
+check("清除對話後不再沿用舊課號", not tr["evidence"] and a.context["course_ids"] == [], tr["answer"][:40])
+a.ask("資工一乙的程式設計(一)是誰教的？")
+check("對話狀態記下問題、工具與時間", a.context["course_ids"] == [743463] and a.context["tools"]
+      and a.context["updated_at"], a.context)
+a.context["updated_at"] = _time.time() - _pl.CONTEXT_TTL_S - 1
+tr = a.ask("那它在星期幾上課？")
+check("超過 30 分鐘沒互動 → 不沿用，請學生說清楚",
+      tr["answer"] == _pl.NEED_COURSE and any(s["step"] == "context" for s in tr["steps"]), tr["answer"][:40])
+a = Assistant(hub=hub, llm=FakeLLM([plan("get_course", course_id=743463), "{}"]), log=False)
+a.last_courses = [{"id": 743463, "name": "程式設計(一)", "teacher": "王國華", "dept": "資工一乙"}]
+a.context["updated_at"] = _time.time()
+tool, args = first_call(a.ask("那另外推薦三學分的選修課"))
+check("LLM 把新問題當追問、沿用上一輪課號 → 不採用", tool == "filter_courses" and args.get("credit_min") == 3, (tool, args))
+
+print("25. 否定與複合的時段條件（2026-12-04 實測：「不想星期五晚上上課」查出的正好是星期五晚上的課）")
+import sqlite3 as _sq                                      # noqa: E402
+_db = _sq.connect(f"file:{Path(__file__).resolve().parents[1] / 'courses.db'}?mode=ro", uri=True)
+_type = dict(_db.execute("SELECT jonCouSn, reqSelCNa FROM courses"))
+_credit = dict(_db.execute("SELECT jonCouSn, credit FROM courses"))
+_slots = {}
+for sn, wek, sec in _db.execute("SELECT jonCouSn, TRIM(couWek), section FROM schedules"):
+    _slots.setdefault(sn, []).append((wek, sec or ""))
+_db.close()
+_P = {"早上": ("D1", "D2", "D3", "D4"), "下午": ("D5", "D6", "D7", "D8"), "晚上": ("E",)}
+
+
+def _has(sn, days=None, period=None):
+    """獨立於 MCP Server 的標準答案：這門課有沒有落在指定星期／時段的上課時段。"""
+    return any((not days or w in days) and (not period or any(p in s for p in _P[period]))
+               for w, s in _slots.get(sn, []))
+
+
+truth = {
+    "不想星期五晚上上課，有什麼選修課？":
+        sum(1 for sn in _type if _type[sn] == "選修" and not _has(sn, {"5"}, "晚上")),
+    "我不想星期五晚上去學校，但希望修三學分的課":
+        sum(1 for sn in _type if _credit[sn] == 3 and not _has(sn, {"5"}, "晚上")),
+    "想修三學分，但不要晚上上課": sum(1 for sn in _type if _credit[sn] == 3 and not _has(sn, None, "晚上")),
+    "不要星期三早上的課": sum(1 for sn in _type if not _has(sn, {"3"}, "早上")),
+    "星期一或星期二的選修課": sum(1 for sn in _type if _type[sn] == "選修" and _has(sn, {"1", "2"})),
+    "不要必修，只要選修": sum(1 for sn in _type if _type[sn] == "選修"),
+    "星期五晚上的選修課": sum(1 for sn in _type if _type[sn] == "選修" and _has(sn, {"5"}, "晚上")),
+}
+for q, n in truth.items():
+    tr = Assistant(hub=hub, llm=None, log=False).ask(q)
+    check(f"「{q}」→ 共 {n} 門", tr["answer"].startswith(f"共 {n} 門") and tr["verified"],
+          ([(e["tool"], e["args"]) for e in tr["evidence"]], tr["answer"][:30]))
+tr = Assistant(hub=hub, llm=None, log=False).ask("不要必修的課")
+check("只說「不要必修」→ 說明做不到，不照字面查", not tr["evidence"] and "沒辦法排除「必修」" in tr["answer"], tr["answer"][:40])
+a = Assistant(hub=hub, llm=FakeLLM([plan("filter_courses", weekday=5, evening=True, limit=30), "{}"]), log=False)
+tr = a.ask("不想星期五晚上上課，有什麼選修課？")
+args = tr["evidence"][0]["args"] if tr["evidence"] else {}
+check("LLM 把否定寫成 weekday=5, evening=true → 改用規則的排除條件",
+      args.get("exclude_weekdays") == [5] and "weekday" not in args, args)
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

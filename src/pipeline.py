@@ -28,6 +28,9 @@ from mcp_hub import MCPHub
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "data" / "qa_log_system2.jsonl"
+CONTEXT_TTL_S = 30 * 60   # 對話狀態保留 30 分鐘
+NEED_COURSE = "請告訴我你問的是哪一門課（課名、老師或課號），我再幫你查。"
+UNSUPPORTED = "目前沒辦法排除「{x}」這個條件；請改說你想要的條件（例如「只要選修」），我再幫你查。"
 DETAIL_WORDS = ["考", "評分", "評量", "成績", "時間", "星期幾", "幾點", "教室", "上課", "報告", "作業"]
 
 
@@ -68,6 +71,8 @@ class Assistant:
         self.llm = GuardedLLM(raw) if raw is not None and not isinstance(raw, GuardedLLM) else raw
         self.catalog = self.hub.read_resource("courses://catalog")
         self.last_courses = []  # 上一輪回答中出現的課，給追問用
+        # 對話狀態：上一輪的課號以外，也記下問題、工具與時間；超過 CONTEXT_TTL_S 沒互動就不再沿用
+        self.context = {"question": None, "tools": [], "course_ids": [], "updated_at": None}
         self.log = log
 
     @property
@@ -84,6 +89,15 @@ class Assistant:
 
     def reset(self):
         self.last_courses = []
+        self.context = {"question": None, "tools": [], "course_ids": [], "updated_at": None}
+
+    def _expire_context(self):
+        """太久沒互動，「它」很可能不是指上次那門課 → 清掉，讓 Router 請學生說清楚。"""
+        at = self.context.get("updated_at")
+        if self.last_courses and at is not None and time.time() - at > CONTEXT_TTL_S:
+            self.reset()
+            return True
+        return False
 
     def ask(self, question):
         t0 = time.perf_counter()
@@ -98,6 +112,10 @@ class Assistant:
             step("translate", original=question, note=zh)
             trace.update(question=zh, question_original=question)
             question = zh
+
+        if self._expire_context():
+            step("context", note=f"超過 {CONTEXT_TTL_S // 60} 分鐘沒有互動，不再沿用上一輪的課")
+        trace["context_in"] = [c["id"] for c in self.last_courses]
 
         # 1. Router（含 Guard）
         terms = None
@@ -116,9 +134,17 @@ class Assistant:
              note=plan.get("note"))
 
         # 追問對象不明確：不猜，請使用者指定（回答不含任何課程資料，不需查核）
-        if plan.get("clarify") or plan.get("clarify_text"):
-            final = plan.get("clarify_text") or (f"上一輪列出了 {plan['clarify']} 門課，請告訴我是哪一門"
-                                                 "（例如課號、老師、開課班級，或「第 2 門」），我再幫你查。")
+        if plan.get("clarify") or plan.get("clarify_text") or plan.get("need_course") or plan.get("unsupported"):
+            if plan.get("clarify_text"):
+                final = plan["clarify_text"]
+            elif plan.get("clarify"):
+                final = (f"上一輪列出了 {plan['clarify']} 門課，請告訴我是哪一門"
+                         "（例如課號、老師、開課班級，或「第 2 門」），我再幫你查。")
+            elif plan.get("unsupported"):
+                # 寧可說做不到，也不要照字面查出相反的結果
+                final = UNSUPPORTED.format(x=plan["unsupported"])
+            else:
+                final = NEED_COURSE
             trace.update(answer=final, verified=True, attempts=[], evidence=[], router_by=plan["by"],
                          injection=bool(plan["injection"]), mode=self.mode,
                          latency_s=round(time.perf_counter() - t0, 2))
@@ -189,11 +215,16 @@ class Assistant:
         # 記住這一輪的課，給下一輪追問
         # 依回答中出現的順序記住（「第 2 門」要對到學生看到的第 2 門）
         courses = verifier.index_evidence(evidence)["courses"]
-        if courses:
+        if courses and v["ok"]:
             shown = [int(x) for x in re.findall(r"\[(\d{6})\]", final) if int(x) in courses]
             order = list(dict.fromkeys(shown)) or list(courses)
             self.last_courses = [{"id": i, "name": courses[i].get("name"), "teacher": courses[i].get("teacher"),
                                   "dept": courses[i].get("dept")} for i in order]
+        else:
+            # 這一輪查無資料：學生接著說「它」指的是這一輪問的課，不能跳回更早那一輪的課
+            self.last_courses = []
+        self.context = {"question": question, "tools": [e["tool"] for e in evidence],
+                        "course_ids": [c["id"] for c in self.last_courses], "updated_at": time.time()}
 
         trace["llm_error"] = self.llm.last_error if self.llm and not self.llm.available else None
         trace.update(answer=final, verified=v["ok"], attempts=attempts, evidence=evidence,

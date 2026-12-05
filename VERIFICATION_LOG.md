@@ -1,6 +1,6 @@
 # AI Verification Log v2.0 (draft) — FJU Course Assistant
 
-Group 05 · v1.0 Nov 2, 2026 (System 1 diagnosis) · v2.0 draft Nov 27, 2026 (System 2 before/after)
+Group 05 · v1.0 Nov 2, 2026 (System 1 diagnosis) · v2.0 draft Nov 27, 2026 (System 2 before/after) · Dec 4, 2026 (follow-up and negation routing fixes)
 
 ## Summary
 
@@ -112,7 +112,7 @@ The table below comes from `python src/eval_system2.py`. Ground truth is compute
 
 ### Verifier: drafts it blocks
 
-`python tests/test_system2.py` runs 64 checks with a fake LLM that reproduces System 1's errors (no API key needed). All 64 pass. Examples:
+`python tests/test_system2.py` runs 106 checks with a fake LLM that reproduces System 1's errors (no API key needed). All 106 pass. Examples:
 
 | Faulty draft | Verifier finding | Outcome |
 | --- | --- | --- |
@@ -157,6 +157,40 @@ The first LLM-mode run of `src/benchmark_system2.py` scored **36 of 38**. No lis
 
 The T6 "lacks" case was the same pattern as the garbled 期末见 on 2026-11-27: asking the assessment list for an item it never contains makes "lacks" true for every course. Test 20 in `tests/test_system2.py` replays both failures (72 of 72 checks pass). Re-run after the fix: **38 of 38**, 0 of 175 listed course IDs wrong, median 4.34 s, slowest 13.16 s, 19 drafts blocked by the Verifier. Report: `docs/benchmark_system2.md`.
 
+### Routing errors the Verifier cannot see (2026-12-04)
+
+A code review prompted us to test two things the benchmark does not cover: follow-up questions that start a new topic, and conditions stated as negations. Both produced answers that passed the Verifier, because each answer matched the tool output exactly. The tool had been asked the wrong question. All runs below are rule-based (offline mode); ground truth comes from a separate SQL/Python count in `tests/test_system2.py`, not from the MCP server.
+
+**Follow-up or new question?** `rule_route()` treated any question under 15 characters that starts with 那 as a follow-up on the previous course.
+
+| Conversation | Before | After |
+| --- | --- | --- |
+| 資工一乙的程式設計(一)是誰教的？ → 那另外推薦三學分的選修課 | Showed 程式設計(一) again | New search: 3-credit electives |
+| 推薦 3 學分以上的選修課 → 那另外推薦 2 學分的課 | Asked "which of the 10 courses do you mean?" | New search: 214 two-credit courses |
+| 吳周駿老師的課有期中考嗎？ → 那星期五的課呢？ | Showed 吳周駿's course again | New search: 82 Friday courses |
+| course found → 「查無資料」 turn → 那它有期中考嗎？ | Used the course from two turns earlier | Asks which course is meant |
+| 那它幾學分？ / 它是必修還是選修？ | Follow-up (correct) | Follow-up (unchanged) |
+
+Fix (`src/router_agent.py`, `src/pipeline.py`): a question is a follow-up only if it points at a course (它, 這門, 那門) and does not ask for other courses (另外, 推薦, 其他, 哪些), or if it is a short 那… question with no new condition (credits, weekday, time of day, 必修/選修, a course name or teacher); 「其它」 no longer counts as 它. If the LLM still reuses the previous course ID for a new question, that call is dropped. A turn that finds nothing clears the remembered courses. The assistant now keeps a small context state (question, tools, course IDs, time) and stops reusing it after 30 minutes without activity. Separate browser sessions never shared state (each has its own `Assistant` in `st.session_state`), and 「清除對話」 already cleared it; both are now covered by tests.
+
+**Negated and combined conditions.** The rule parser picked out keywords and ignored 不要 / 不想, so a negated condition became the opposite filter:
+
+| Question | Before | Ground truth | After |
+| --- | --- | --- | --- |
+| 不想星期五晚上上課，有什麼選修課？ | `weekday=5, evening=true` → 11 courses, all on Friday evening | 157 | 157 |
+| 我不想星期五晚上去學校，但希望修三學分的課 | 9 courses, all on Friday evening | 240 | 240 |
+| 想修三學分，但不要晚上上課 | 51 courses, all with evening classes | 198 | 198 |
+| 不要星期三早上的課 | `weekday=3` (不要 and 早上 ignored) | 441 | 441 |
+| 星期一或星期二的選修課 | Monday only | 66 | 66 |
+| 不要必修，只要選修 | No condition found → 「查無資料」 | 168 | 168 |
+| 不要必修的課 | (taken literally) | — | Says it cannot exclude 必修 and asks for the wanted condition |
+
+Fix: `filter_courses` in `course-sql` gained `weekdays`, `period` (早上 D1–D4, 下午 D5–D8, 晚上 E), `exclude_weekdays` and `exclude_period`, still with SQL placeholders. The rule parser splits a question at commas and at 但 / 只要 and decides for each part whether it is wanted or excluded. When the question excludes a time slot, the rule plan is used even in LLM mode, because a test replaying `weekday=5, evening=true` for 「不想星期五晚上上課」 shows how an LLM can make the same mistake. A negation the tools cannot express is answered with "cannot exclude this yet" instead of a reversed query. The positive question 「星期五晚上的選修課」 still returns 11.
+
+**Result.** `tests/test_system2.py` sections 24 and 25 replay every row above: 106 of 106 checks pass. Offline re-runs after the fix: `src/eval_system2.py` 9 of 9, `src/benchmark_system2.py` 38 of 38. These fixes have not yet been re-run in LLM mode (the daily Cloudflare quota was used up).
+
+**Lesson.** The Verifier answers "does the answer match the data the tool returned?", not "did we ask the tool the right question?". Routing needs its own tests, written from the student's wording, with ground truth computed outside the system.
+
 ## Reflection
 
 - Most System 1 errors were retrieval problems, not language problems: a filter question needs SQL and an exact total, not the five most similar outlines. Giving those questions to MCP tools fixed them without any prompt engineering.
@@ -173,8 +207,9 @@ An AI assistant helped draft this log, write the test scripts and compute the gr
 - [ ] Compare each quoted answer with `data/qa_log.jsonl`
 - [ ] Re-run `python src/demos/demo_client.py` and `python src/demos/verifier_demo.py` and confirm the counts (90, 12, 25, 192) and the 6 Verifier outcomes
 - [ ] Re-run F-01 to F-03 in hybrid mode and add the results
-- [ ] Run `python tests/test_system2.py` (64 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
+- [ ] Run `python tests/test_system2.py` (106 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
 - [ ] Run `python src/benchmark_system2.py` with Cloudflare credentials (LLM mode) and compare with the offline 38 of 38
+- [ ] Re-run the follow-up and negation questions in "Routing errors the Verifier cannot see" in LLM mode, then run `python src/benchmark_system2.py` again
 
 | Reviewer | Date | Items checked |
 | --- | --- | --- |
