@@ -42,22 +42,22 @@
 <!-- user side -->
 <div class="box" style="left:60px; top:230px; width:240px; height:150px;">
   <h3>Student</h3>
-  <p>Asks in Chinese, e.g. 「3 學分以上的選修課」</p>
+  <p>Asks in Chinese or English, e.g. 「3 學分以上的選修課」</p>
 </div>
 <div class="box" style="left:60px; top:430px; width:240px; height:230px;">
   <h3>Streamlit UI</h3>
   <p class="mono">src/app.py</p>
-  <p>Answer, verdict badge, tools called, blocked drafts, latency</p>
+  <p>Answer, verdict badge, check log, official-syllabus links, my timetable</p>
 </div>
 
 <!-- orchestrator: top row -->
 <div class="box orange" style="left:380px; top:240px; width:280px; height:190px;">
   <h3>Guard<span class="tag t-rule">RULES</span></h3>
-  <p>Flags prompt injection; instructions in the question are never executed</p>
+  <p>English → Chinese conditions (en_query); flags prompt injection, never executes it</p>
 </div>
 <div class="box" style="left:710px; top:240px; width:300px; height:190px;">
   <h3>Router agent<span class="tag t-llm">LLM</span></h3>
-  <p>Native tool calling on MCP tool schemas; names from match_terms</p>
+  <p>Native tool calling on MCP tool schemas; compare / clash requests by rules</p>
 </div>
 <div class="box teal" style="left:1060px; top:240px; width:340px; height:190px;">
   <h3>MCP Client<span class="tag t-built">BUILT</span></h3>
@@ -73,9 +73,9 @@
 <div class="box navy" style="left:710px; top:600px; width:300px; height:230px;">
   <h3>Verifier agent<span class="tag t-rule">RULES</span></h3>
   <ul>
-    <li>IDs, names, teachers are in the tool data</li>
-    <li>Credits, totals, exams, weekdays match</li>
-    <li>No unsupported “all courses…”</li>
+    <li>IDs, names, teachers in tool data</li>
+    <li>Credits, totals, exams, weekdays, clashes match</li>
+    <li>No unsupported “all…”</li>
   </ul>
 </div>
 <div class="box teal" style="left:380px; top:600px; width:280px; height:230px;">
@@ -86,7 +86,7 @@
 <!-- servers -->
 <div class="box teal" style="left:1500px; top:230px; width:450px; height:330px;">
   <h3>course-sql<span class="tag t-built">BUILT</span></h3>
-  <p class="mono">filter_courses · list_sections<br>get_course · check_assessment<br>match_terms</p>
+  <p class="mono">filter_courses · list_sections<br>get_course · check_assessment<br>compare_courses · match_terms</p>
   <p style="margin-top:6px">Resources: <span class="mono">courses://catalog, courses://stats</span></p>
   <p style="margin-top:6px">Read-only SQL, returns exact <b>count</b></p>
 </div>
