@@ -393,7 +393,7 @@ if DEMO:
 
 # ---------- 結果 ----------
 def status_line(tr):
-    fixed = len(tr["attempts"]) > 1 or any(s["step"] == "fallback" for s in tr["steps"])
+    fixed = len(tr["attempts"]) > 1 or any(s["step"] in ("fallback", "repair") for s in tr["steps"])
     if not tr["verified"]:
         return f'<span class="pill bad">{t(LANG, "bad")}</span>'
     if fixed:
@@ -750,6 +750,10 @@ def render_trace(tr):
                             + (f"  \n{s['note']}" if s.get("note") else ""))
             elif s["step"] == "answer":
                 st.markdown(f"{head}{colon}{t(LANG, 'draft_n', n=s['attempt'])}")
+            elif s["step"] == "repair":
+                st.markdown(f"{head}{colon}{i18n.note(s['note'], LANG)}")
+                for d in s.get("dropped") or []:
+                    st.markdown(f"    - ~~{d}~~")
             elif s["step"] == "verifier":
                 if s["ok"]:
                     st.markdown(f"{head}{colon}{t(LANG, 'draft_ok', n=s['attempt'])}")

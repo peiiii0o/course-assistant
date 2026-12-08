@@ -10,6 +10,7 @@ eval_system2.py：System 1 vs System 2 修正前後對照（產生 docs/eval_sys
 """
 
 import json
+import os
 import sqlite3
 import statistics
 import sys
@@ -23,7 +24,7 @@ sys.path.insert(0, str(SRC))
 from pipeline import Assistant  # noqa: E402
 from verifier import weekdays_in  # noqa: E402
 
-DB = ROOT / "courses.db"
+DB = Path(os.environ.get("COURSES_DB", ROOT / "courses.db"))
 QA_LOG = ROOT / "data" / "qa_log.jsonl"
 OUT = ROOT / "docs" / "eval_system2.md"
 

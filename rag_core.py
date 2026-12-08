@@ -7,11 +7,13 @@ System 1：課程大綱選課助理的 RAG 核心（Cloudflare Workers AI 版）
 
 用法 Usage:
     pip install requests numpy streamlit
-    python rag_core.py build                      # 建立向量索引（課程有更新時重跑）
+    python rag_core.py build                      # 重新建立全部向量索引
+    python rag_core.py build --incremental        # 只補新課／大綱有改的課（額度用完會停，可續建）
     python rag_core.py ask "有沒有不用寫程式的課"    # 命令列測試
     streamlit run app.py                          # 開網頁介面
 """
 
+import hashlib
 import json
 import math
 import os
@@ -39,7 +41,7 @@ def _load_env(path=Path(__file__).resolve().parent / ".env"):
 
 _load_env()
 
-DB_PATH = "courses.db"
+DB_PATH = os.environ.get("COURSES_DB", "courses.db")
 INDEX_PATH = Path("data") / "vector_index.npz"
 LOG_PATH = Path("data") / "qa_log.jsonl"
 
@@ -128,13 +130,65 @@ def load_documents(db_path=DB_PATH):
 
 # ---------- 索引 ----------
 
-def build_index(db_path=DB_PATH):
-    docs = load_documents(db_path)
-    print(f"為 {len(docs)} 門課建立向量（模型 {EMBED_MODEL}）…")
-    vectors = embed([d["text"] for d in docs])
+def _doc_hash(text):
+    return hashlib.sha1(text[:MAX_DOC_CHARS].encode("utf-8")).hexdigest()[:12]
+
+
+def _save_index(ids, vectors, hashes):
+    """先寫暫存檔再換名，建到一半中斷也不會留下壞掉的索引。"""
     INDEX_PATH.parent.mkdir(exist_ok=True)
-    np.savez(INDEX_PATH, ids=np.array([d["id"] for d in docs]), vectors=vectors)
-    print(f"完成，索引存到 {INDEX_PATH}，維度 {vectors.shape[1]}")
+    tmp = INDEX_PATH.with_name(INDEX_PATH.stem + ".tmp.npz")
+    np.savez(tmp, ids=np.array(ids, dtype=np.int64), vectors=np.asarray(vectors, dtype=np.float32),
+             hashes=np.array(hashes))
+    os.replace(tmp, INDEX_PATH)
+
+
+def build_index(db_path=DB_PATH, incremental=False, batch_size=10):
+    """建立向量索引。
+    incremental=True：保留已建好、內容沒變的課，只補新課與大綱有改的課；每 10 門存一次；
+    Cloudflare 每日額度用完（429）時停下來，隔天再跑會從斷點續建。"""
+    docs = load_documents(db_path)
+    have = {}
+    if incremental and INDEX_PATH.exists():
+        data = np.load(INDEX_PATH)
+        hashes = data["hashes"] if "hashes" in data.files else [None] * len(data["ids"])
+        have = {int(i): (v, h) for i, v, h in zip(data["ids"], data["vectors"], hashes)}
+    keep_ids, keep_vecs, keep_hash, todo = [], [], [], []
+    for d in docs:
+        h = _doc_hash(d["text"])
+        old = have.get(d["id"])
+        if old is not None and (old[1] in (None, "None") or str(old[1]) == h):
+            keep_ids.append(d["id"])
+            keep_vecs.append(old[0])
+            keep_hash.append(h)   # 舊索引沒有記錄內容雜湊：視為與目前內容相同，之後的修改就偵測得到
+        else:
+            todo.append((d, h))
+    dropped = len(set(have) - {d["id"] for d in docs})
+    print(f"共 {len(docs)} 門課：沿用 {len(keep_ids)} 門，需要建立 {len(todo)} 門"
+          + (f"，移除 {dropped} 門已不在資料庫的課" if dropped else "") + f"（模型 {EMBED_MODEL}）")
+    if not todo:
+        _save_index(keep_ids, keep_vecs if keep_vecs else np.zeros((0, 1024)), keep_hash)
+        print(f"索引已是最新：{len(keep_ids)} 門")
+        return
+    done = 0
+    try:
+        for i in range(0, len(todo), batch_size):
+            chunk = todo[i:i + batch_size]
+            vecs = embed([d["text"] for d, _ in chunk], batch_size=batch_size)
+            keep_ids += [d["id"] for d, _ in chunk]
+            keep_vecs += list(vecs)
+            keep_hash += [h for _, h in chunk]
+            done += len(chunk)
+            _save_index(keep_ids, keep_vecs, keep_hash)
+            print(f"\r  已建立 {done}/{len(todo)}", end="", flush=True)
+    except RuntimeError as e:
+        msg = str(e)
+        if "429" in msg or "allocation" in msg or "neurons" in msg:
+            print(f"\nCloudflare 今天的免費額度用完了，已存下 {done} 門。台灣時間早上 8 點後再執行同一個指令會續建。")
+        else:
+            print(f"\n建立中斷（{msg[:120]}），已存下 {done} 門，再執行一次會續建。")
+        return
+    print(f"\n完成，索引共 {len(keep_ids)} 門，存到 {INDEX_PATH}")
 
 
 def load_index():
@@ -243,7 +297,7 @@ def log_qa(question, mode, hits, reply):
 
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "build":
-        build_index()
+        build_index(incremental="--incremental" in sys.argv)
     elif len(sys.argv) >= 3 and sys.argv[1] == "ask":
         mode = sys.argv[3] if len(sys.argv) > 3 else "vector"
         reply, hits = answer(Retriever(), sys.argv[2], mode=mode)

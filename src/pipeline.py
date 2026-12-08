@@ -42,12 +42,14 @@ class GuardedLLM:
         self.inner, self.model = llm, llm.model
         self.paused_until, self.last_error = 0.0, None
         self.supports_tools = hasattr(llm, "tool_call")
+        self.calls = 0
 
     @property
     def available(self):
         return time.time() >= self.paused_until
 
     def _guard(self, fn, *a, **kw):
+        self.calls += 1                     # 統計呼叫次數：免費額度以呼叫的 token 計算
         try:
             return fn(*a, **kw)
         except Exception as e:
@@ -65,12 +67,28 @@ class GuardedLLM:
 
 
 class Assistant:
+    def _verify(self, text, evidence, catalog, question):
+        """Verifier，外加「課程內容」說法的核對：先用 MCP 工具 outline_contains 查大綱，再交給 Verifier。"""
+        content = None
+        terms = verifier.content_terms(text)
+        if terms:
+            courses = verifier.index_evidence(evidence)["courses"]
+            cited = [int(x) for x in re.findall(r"\[(\d{6})\]", text) if int(x) in courses]
+            ids = list(dict.fromkeys(cited)) or list(courses)
+            key = (tuple(ids[:30]), tuple(terms[:20]))
+            if key not in self._content_cache:
+                res = self.hub.call("outline_contains", {"course_ids": list(key[0]), "phrases": list(key[1])})
+                self._content_cache[key] = None if res.get("error") else res
+            content = self._content_cache[key]
+        return verifier.verify(text, evidence, catalog, question, content=content)
+
     def __init__(self, hub=None, llm="auto", log=True):
         self.hub = hub or MCPHub()
         raw = get_llm() if llm == "auto" else llm
         self.llm = GuardedLLM(raw) if raw is not None and not isinstance(raw, GuardedLLM) else raw
         self.catalog = self.hub.read_resource("courses://catalog")
         self.last_courses = []  # 上一輪回答中出現的課，給追問用
+        self._content_cache = {}
         # 對話狀態：上一輪的課號以外，也記下問題、工具與時間；超過 CONTEXT_TTL_S 沒互動就不再沿用
         self.context = {"question": None, "tools": [], "course_ids": [], "updated_at": None}
         self.log = log
@@ -100,6 +118,7 @@ class Assistant:
         return False
 
     def ask(self, question):
+        self._content_cache = {}
         t0 = time.perf_counter()
         trace = {"question": question, "steps": []}
 
@@ -181,28 +200,40 @@ class Assistant:
             feedback = None
             for i in range(2):
                 try:
-                    draft = answer_agent.write_with_llm(llm, question, evidence, feedback)
+                    draft, summary, ids = answer_agent.write_parts(llm, question, evidence, feedback)
                 except Exception:
                     draft = answer_agent.compose_safe(question, evidence)
-                    v = verifier.verify(draft, evidence, self.catalog, question)
+                    v = self._verify(draft, evidence, self.catalog, question)
                     attempts.append({"draft": draft, "verdict": v})
                     step("fallback", note=f"{self.llm.last_error} → 改用工具資料直接產生的回答", ok=v["ok"])
                     break
-                v = verifier.verify(draft, evidence, self.catalog, question)
+                v = self._verify(draft, evidence, self.catalog, question)
                 attempts.append({"draft": draft, "verdict": v})
                 step("answer", attempt=i + 1, by="llm")
                 step("verifier", attempt=i + 1, ok=v["ok"], problems=v["problems"])
                 if v["ok"]:
                     break
+                # 先只刪掉沒通過的句子（不必再呼叫 LLM）；整段都不能用才請 Answer agent 重寫
+                if summary is not None:
+                    pruned, dropped = answer_agent.prune_summary(
+                        summary, ids, evidence, lambda t: self._verify(t, evidence, self.catalog, question))
+                    if pruned is not None:
+                        v2 = self._verify(pruned, evidence, self.catalog, question)
+                        if v2["ok"]:
+                            draft, v = pruned, v2
+                            attempts.append({"draft": draft, "verdict": v, "pruned": dropped})
+                            step("repair", note=f"刪除 {len(dropped)} 句沒有資料支持的句子，不必重寫",
+                                 dropped=[d["sentence"] for d in dropped], ok=True)
+                            break
                 feedback = v["problems"]
             final, ok = draft, v["ok"]
             if not ok:
                 final = answer_agent.compose_safe(question, evidence)
-                v = verifier.verify(final, evidence, self.catalog, question)
+                v = self._verify(final, evidence, self.catalog, question)
                 step("fallback", note="LLM 兩次都未通過查核，改用工具資料直接產生的安全回答", ok=v["ok"])
         else:
             final = answer_agent.compose_safe(question, evidence)
-            v = verifier.verify(final, evidence, self.catalog, question)
+            v = self._verify(final, evidence, self.catalog, question)
             attempts.append({"draft": final, "verdict": v})
             step("answer", attempt=1, by="rules")
             step("verifier", attempt=1, ok=v["ok"], problems=v["problems"])

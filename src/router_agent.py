@@ -286,7 +286,7 @@ ROUTER_PROMPT = """你是輔仁大學選課助理的 Router。你的唯一工作
 - 一定要呼叫工具，不要直接回答。"""
 
 # 系統內部或管理用，不讓 Router 選（學生問問題不會觸發抓取官網、寫入資料庫）
-ROUTER_HIDDEN_TOOLS = {"index_status", "match_terms", "sync_status", "check_outline_updates", "refresh_course"}
+ROUTER_HIDDEN_TOOLS = {"index_status", "match_terms", "sync_status", "check_outline_updates", "refresh_course", "outline_contains"}
 
 
 def tool_specs(tools):

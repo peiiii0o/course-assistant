@@ -352,6 +352,30 @@ def check_assessment(
 
 
 _LANG_PHRASE = re.compile(r"全英(?:文|語)?|(?:英文|英語)(?:授課|教學)")
+@mcp.tool()
+def outline_contains(course_ids: list[int], phrases: list[str]) -> dict:
+    """檢查課程大綱全文（目標、內容、每週進度…）裡有沒有出現某些詞，給 Verifier 核對「這門課會教 X」這類說法。
+
+    比對不分大小寫、忽略空白。回傳 found：{詞: [有出現的課號]}；沒出現的詞對應空陣列。
+
+    Args:
+        course_ids: 要檢查的課號（最多 30 個）。
+        phrases: 要找的詞（最多 20 個）。
+    """
+    ids = [int(i) for i in course_ids][:30]
+    words = [p for p in phrases if p and p.strip()][:20]
+    if not ids or not words:
+        return {"found": {w: [] for w in words}, "checked_ids": ids}
+    with _conn() as conn:
+        rows = conn.execute(f"SELECT c.jonCouSn, TRIM(c.couCNa), o.text FROM courses c "
+                            f"LEFT JOIN outlines o ON o.jonCouSn = c.jonCouSn "
+                            f"WHERE c.jonCouSn IN ({','.join('?' * len(ids))})", ids).fetchall()
+    texts = {r[0]: re.sub(r"\s+", "", f"{r[1]} {r[2] or ''}").lower() for r in rows}
+    found = {w: [i for i, t in texts.items() if re.sub(r"\s+", "", w).lower() in t] for w in words}
+    return {"found": found, "checked_ids": sorted(texts),
+            "no_outline": [r[0] for r in rows if not r[2]]}
+
+
 _DEPT_SUFFIX = re.compile(r"(學士後系|學程系|學程|系)?[一二三四五六七八九甲乙丙丁戊A-Za-z0-9]*$")
 
 
@@ -370,10 +394,11 @@ def match_terms(text: str) -> dict:
     Args:
         text: 使用者的問題原文。
     """
+    ctext = _LANG_PHRASE.sub(" ", text)       # 「全英文授課」的「英文」是授課語言，不是「英文」這門課
     with _conn() as conn:
         courses = [r[0] for r in conn.execute(
             "SELECT DISTINCT TRIM(couCNa) FROM courses WHERE length(TRIM(couCNa)) >= 2 AND instr(?, TRIM(couCNa)) > 0",
-            [text])]
+            [ctext])]
         teachers = [r[0] for r in conn.execute(
             "SELECT DISTINCT tchCNa FROM courses WHERE length(tchCNa) >= 2 AND instr(?, tchCNa) > 0", [text])]
         depts = set()

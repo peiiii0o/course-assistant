@@ -96,6 +96,12 @@ def init_tables(conn):
             ref_book   TEXT,
             pre_course TEXT
         );
+        -- 英文系名、英文教師姓名（英文問題用；全校資料不保留原始 JSON 時也查得到）
+        CREATE TABLE IF NOT EXISTS names_en (
+            jonCouSn   INTEGER PRIMARY KEY,
+            dept_en    TEXT,
+            teacher_en TEXT
+        );
         -- 教學 / 評量方法，只存 percent > 0 的項目
         CREATE TABLE IF NOT EXISTS methods (
             jonCouSn    INTEGER,
@@ -172,6 +178,8 @@ def save_records(conn, sn, raw):
     text, fields, methods = build_records(sn, raw)
     conn.execute("INSERT OR REPLACE INTO outlines VALUES (?,?)", (sn, text))
     conn.execute("INSERT OR REPLACE INTO outline_fields VALUES (?,?,?,?,?,?,?,?,?,?)", fields)
+    d = _result(raw, "CourseDetailsData") or {}
+    conn.execute("INSERT OR REPLACE INTO names_en VALUES (?,?,?)", (sn, d.get("dptGrdEng"), d.get("tchENa")))
     conn.execute("DELETE FROM methods WHERE jonCouSn=?", (sn,))
     conn.executemany("INSERT INTO methods VALUES (?,?,?,?,?)", methods)
 

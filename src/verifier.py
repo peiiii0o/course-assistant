@@ -91,8 +91,35 @@ def _assessment_items(course):
 
 # ---------- 主程式 ----------
 
-def verify(answer, evidence, catalog=None, question=""):
-    """回傳 {"ok": bool, "problems": [...], "checked": {...}}。"""
+# ---------- 課程內容的說法（「這門課會教 Python」） ----------
+# 只看「會教／學到／介紹／涵蓋／內容包括…」後面接的詞；這些詞必須出現在被提到的課的大綱裡。
+CONTENT_VERB = re.compile(r"(?:會教|教授|教你|教導|講授|學到|學習(?!評量|單)|介紹|涵蓋|包含|包括|探討|著重|聚焦|使用(?!者)|用到)(?:到|了)?"
+                          r"\s*[：:]?\s*([^，。；;！？!?\n（(]{2,40})")
+GENERIC = {"基礎", "基本", "概念", "方法", "技巧", "知識", "能力", "應用", "相關", "內容", "課程", "主題", "觀念",
+           "原理", "實務", "技術", "工具", "如何", "一些", "各種", "常見", "進階", "入門", "介紹", "學生", "同學",
+           "課堂", "上課", "這門課", "本課程", "理論", "實作", "練習", "操作", "部分", "領域", "議題"}
+
+
+def content_terms(text):
+    """從回答裡找出「課程內容」說法中的關鍵詞，例如「會教 Python 與資料分析的方法」→ ["python", "資料分析"]。"""
+    terms = []
+    for line in text.splitlines():
+        if line.lstrip().startswith(("- [", "評量", "上課地點", "（判斷依據", "學分分布")):
+            continue                                       # 由資料產生的課程行不用檢查
+        for m in CONTENT_VERB.finditer(line):
+            for piece in re.split(r"[、，,/和與及跟或等的以及]+", m.group(1)):
+                piece = piece.strip().strip("「」『』\"'")
+                for g in sorted(GENERIC, key=len, reverse=True):
+                    piece = piece.replace(g, " ")
+                for w in piece.split():
+                    if len(w) >= 2 and w not in terms:
+                        terms.append(w)
+    return terms
+
+
+def verify(answer, evidence, catalog=None, question="", content=None):
+    """回傳 {"ok": bool, "problems": [...], "checked": {...}}。
+    content：outline_contains 工具對回答中「課程內容」說法的檢查結果（由 pipeline 先呼叫）；None 表示沒有檢查。"""
     catalog = catalog or {"course_names": [], "teachers": []}
     ev = index_evidence(evidence)
     courses = ev["courses"]
@@ -135,7 +162,10 @@ def verify(answer, evidence, catalog=None, question=""):
 
     # 3. 課名／老師
     allowed_extra = _names_in(question, catalog["course_names"]) | _names_in(question, catalog["teachers"])
-    for n in sorted(_names_in(text, catalog["course_names"]) - ev_names - allowed_extra):
+    # 3 個字以內的課名（例如「英文」「體育」「國文」）常是一般用語：全校資料裡很多，
+    # 「以英文授課」不該被當成提到「英文」這門課。這類短名稱只在用「」引用時檢查（見 3b）。
+    long_names = [n for n in catalog["course_names"] if len(n) >= 4]
+    for n in sorted(_names_in(text, long_names) - ev_names - allowed_extra):
         problems.append(f"回答提到「{n}」，但工具結果中沒有這門課（疑似編造）")
     for t in sorted(_names_in(text, catalog["teachers"]) - ev_teachers - allowed_extra):
         problems.append(f"回答提到老師「{t}」，但工具結果中沒有這位老師的課")
@@ -189,6 +219,12 @@ def verify(answer, evidence, catalog=None, question=""):
             for a in ev["assess_lists"]:
                 detail = f"（依評量清單，{a.get('courses_with_assessment_list')} 門中只有 {a.get('count')} 門符合）"
             problems.append(f"全稱說法「{m.group(0)}」沒有資料支持{detail}")
+
+    # 11. 課程內容的說法必須出現在大綱裡（「這門課會教深度學習」）
+    if content:
+        for term, ids in content.get("found", {}).items():
+            if not ids and term not in question:
+                problems.append(f"回答說課程內容包含「{term}」，但這些課的大綱裡找不到（疑似編造）")
 
     # 去除重複
     seen, uniq = set(), []

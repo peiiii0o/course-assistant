@@ -8,13 +8,14 @@ en_query.py：把英文問題轉成系統看得懂的中文條件（不用 LLM�
 沒有對應的英文字會保留原樣（搜尋時仍可比對大綱裡的英文內容）。
 """
 
+import os
 import json
 import re
 import sqlite3
 from functools import lru_cache
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parents[1] / "courses.db"
+DB_PATH = Path(os.environ.get("COURSES_DB", Path(__file__).resolve().parents[1] / "courses.db"))
 CJK = re.compile(r"[一-鿿]")
 DEPT_SUFFIX = re.compile(r"(學士後系|學程系|學程|系)?[一二三四五六七八九甲乙丙丁戊A-Za-z0-9]*$")
 
@@ -82,22 +83,109 @@ def is_english(text):
     return not CJK.search(text) and len(letters) >= 3
 
 
+def _dept_rows(conn):
+    """英文系名：優先讀 names_en（整理後的資料表），舊資料庫沒有時才讀原始 JSON。"""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'names_en'").fetchone():
+        return conn.execute("SELECT n.dept_en, f.dept_class FROM names_en n "
+                            "JOIN outline_fields f ON f.jonCouSn = n.jonCouSn").fetchall()
+    rows = []
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'outline_raw'").fetchone():
+        for (js,) in conn.execute("SELECT json FROM outline_raw WHERE endpoint = 'CourseDetailsData'"):
+            r = (json.loads(js) or {}).get("result") or {}
+            rows.append((r.get("dptGrdEng"), r.get("dptGrdCN")))
+    return rows
+
+
+def _name_variants(en):
+    """英文姓名的各種寫法：「SHEU, JING-TEAN」→ jing-tean sheu、jing tean sheu、jingtean sheu、sheu jing-tean…
+    回傳 (所有全名寫法, 姓)。"""
+    en = (en or "").strip()
+    if not en or not re.search(r"[A-Za-z]", en):
+        return [], None
+    if "," in en:                                  # 「SHEU, JING-TEAN」：逗號前是姓
+        surname, given = [x.strip() for x in en.split(",", 1)]
+    else:
+        parts = en.split()
+        if len(parts) != 2:
+            return [], None
+        hy = [("-" in p) for p in parts]
+        if hy == [True, False]:                    # 「Hsuan-Yu Tseng」：有連字號的是名
+            given, surname = parts
+        elif hy == [False, True]:                  # 「Kuo Ming-Yun」
+            surname, given = parts
+        else:                                      # 分不出姓名順序：兩種順序都收全名，不收單獨的姓
+            a, b = parts[0].lower(), parts[1].lower()
+            return sorted({f"{a} {b}", f"{b} {a}"}, key=len, reverse=True), None
+    surname, given = surname.lower(), given.lower()
+    forms = {given, given.replace("-", " "), given.replace("-", "").replace(" ", "")}
+    out = set()
+    for g in forms:
+        if g:
+            out |= {f"{g} {surname}", f"{surname} {g}", f"{surname}, {g}"}
+    return sorted(out, key=len, reverse=True), surname
+
+
+@lru_cache(maxsize=1)
+def _teachers():
+    """(英文姓名寫法 → 中文姓名) 與 (姓 → 中文姓名，只有姓唯一時才收)。"""
+    full, by_surname = {}, {}
+    try:
+        conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            rows = []
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'names_en'").fetchone():
+                rows = conn.execute("SELECT DISTINCT c.tchCNa, n.teacher_en FROM names_en n "
+                                    "JOIN courses c ON c.jonCouSn = n.jonCouSn").fetchall()
+            elif conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'outline_raw'").fetchone():
+                for (js,) in conn.execute("SELECT json FROM outline_raw WHERE endpoint = 'CourseDetailsData'"):
+                    r = (json.loads(js) or {}).get("result") or {}
+                    rows.append((r.get("tchCNa"), r.get("tchENa")))
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}, {}
+    for zh, en in rows:
+        if not zh:
+            continue
+        variants, surname = _name_variants(en)
+        for v in variants:
+            full.setdefault(v, zh)
+        if surname:
+            by_surname.setdefault(surname, set()).add(zh.strip())
+    unique = {s: next(iter(z)) for s, z in by_surname.items() if len(z) == 1 and len(s) >= 2}
+    return full, unique
+
+
+TITLE = r"(?:professor|prof\.?|dr\.?|teacher|instructor|lecturer|mr\.?|ms\.?|mrs\.?)"
+
+
+def sub_teachers(text):
+    """把英文老師姓名換成中文：全名任何寫法都可以；只寫姓時要加稱謂（Professor Sheu），而且姓必須唯一。"""
+    full, unique = _teachers()
+    for en in sorted(full, key=len, reverse=True):
+        pat = re.compile(r"(?<![A-Za-z])" + re.escape(en).replace(r"\ ", r"[\s-]+") + r"(?:['’]s)?(?![A-Za-z])", re.I)
+        text = pat.sub(f" {full[en]} ", text)
+    def by_title(m):
+        zh = unique.get(m.group(2).lower())
+        return f" {zh} " if zh else m.group(0)
+    return re.sub(r"(?<![A-Za-z])(" + TITLE + r")\s+([A-Za-z][A-Za-z-]+)(?:'s)?(?![A-Za-z])", by_title, text, flags=re.I)
+
+
 @lru_cache(maxsize=1)
 def _names():
     """(英文名稱 → 中文) 對照：官方英文課名、英文系名。"""
     courses, depts = {}, {}
     try:
-        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
         try:
             for zh, en in conn.execute("SELECT TRIM(couCNa), TRIM(couENa) FROM courses"):
                 if zh and en and len(en) >= 4:
                     courses.setdefault(en.lower(), zh)
-            for (js,) in conn.execute("SELECT json FROM outline_raw WHERE endpoint = 'CourseDetailsData'"):
-                r = (json.loads(js) or {}).get("result") or {}
-                en = re.sub(r"\s*[\(\[].*$", "", r.get("dptGrdEng") or "")
+            for dept_en, dept_cn in _dept_rows(conn):
+                en = re.sub(r"\s*[\(\[].*$", "", dept_en or "")
                 en = re.sub(r"\s+(Year|Grade|Class|Program|Master|PhD|Doctoral|Graduate|Section)\b.*$", "",
                             en, flags=re.I).strip()
-                stem = DEPT_SUFFIX.sub("", (r.get("dptGrdCN") or "").strip())
+                stem = DEPT_SUFFIX.sub("", (dept_cn or "").strip())
                 if len(en) >= 6 and len(stem) >= 2 and "bachelor" not in en.lower():
                     depts.setdefault(en.lower(), stem)
         finally:
@@ -120,6 +208,7 @@ def to_zh(question):
     """英文問題 → 含中文關鍵字的問題。回傳 (轉換後的問題, 是否有轉換)。"""
     courses, depts = _names()
     q = question.strip()
+    q = sub_teachers(q)
     q = _sub_names(q, courses)
     if CJK.search(question):                 # 中英混合：只換課名
         return q, q != question.strip()

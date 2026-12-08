@@ -2,7 +2,7 @@
 benchmark_system2.py：用期中 benchmark 的同一批題目（benchmark.py 的 33 題）＋ 5 題冷門主題，
 測 System 2 的「整條流程」（Router → MCP 工具 → Answer → Verifier）的最終回答。
 
-標準答案：benchmark.py 的 SQL 條件，對 courses.db（479 門）即時計算，不經過 MCP Server。
+標準答案：benchmark.py 的 SQL 條件，對目前的 courses.db 即時計算，不經過 MCP Server。
 
 每題的判定
     查詢／篩選／同名課（lookup、filter、ambiguous）
@@ -20,6 +20,8 @@ benchmark_system2.py：用期中 benchmark 的同一批題目（benchmark.py 的
 """
 
 import json
+from collections import Counter
+import os
 import re
 import sqlite3
 import statistics
@@ -36,7 +38,7 @@ from pipeline import Assistant  # noqa: E402
 
 import benchmark as s1_bench    # noqa: E402  期中 System 1 的題目與標準答案 SQL
 
-DB = ROOT / "courses.db"
+DB = Path(os.environ.get("COURSES_DB", ROOT / "courses.db"))
 OUT = ROOT / "docs" / "benchmark_system2.md"
 
 # 期中 47 門資料的「查無資料」題，到了 479 門有些變成有答案：
@@ -79,6 +81,14 @@ def gold_sets(questions):
     return gold, no_final
 
 
+def _total_courses():
+    conn = sqlite3.connect(f"{DB.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        return conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
+    finally:
+        conn.close()
+
+
 def judge(qid, typ, gold, no_final, answer):
     cited = list(dict.fromkeys(int(x) for x in re.findall(r"\[(\d{6})\]", answer)))
     m = re.search(r"共\s*(\d+)\s*(?:門|個班|班|堂)", answer)
@@ -108,6 +118,7 @@ def main():
     rows, latencies = [], []
     for qid, typ, q, _ in questions:
         bot.reset()
+        calls_before = bot.llm.calls if bot.llm else 0
         tr = bot.ask(q)
         ok, detail = judge(qid, typ, gold[qid], no_final, tr["answer"])
         eff_type = typ
@@ -118,7 +129,10 @@ def main():
                      "tools": [f"{s['tool']}({', '.join(f'{k}={v}' for k, v in s['args'].items())})"
                                for s in tr["steps"] if s["step"] == "tool"],
                      "latency_s": tr["latency_s"], "detail": detail, "answer": tr["answer"],
-                     "llm_error": tr.get("llm_error")})
+                     "llm_error": tr.get("llm_error"),
+                     "llm_calls": (bot.llm.calls if bot.llm else 0) - calls_before,
+                     "repaired": any(s["step"] == "repair" for s in tr["steps"]),
+                     "problems": [p for a in tr["attempts"] if not a["verdict"]["ok"] for p in a["verdict"]["problems"]]})
         print(f"  {'✅' if ok else '❌'} {qid:<4} {q[:28]}")
 
     by_type = {}
@@ -132,11 +146,13 @@ def main():
         "",
         f"- 產生時間：{datetime.now():%Y-%m-%d %H:%M}",
         f"- 模式：{bot.mode}",
-        f"- 資料：courses.db 479 門；標準答案用 benchmark.py 的 SQL 即時計算",
+        f"- 資料：courses.db {_total_courses()} 門；標準答案用 benchmark.py 的 SQL 即時計算",
         "",
         f"**正確 {passed} / {len(rows)} 題**　·　回答列出的課號 {cited_total} 個，其中不在標準答案的 {wrong_total} 個"
         f"　·　回應時間中位數 {statistics.median(latencies):.2f} 秒（最慢 {max(latencies):.2f} 秒）"
-        f"　·　Verifier 攔截草稿 {sum(r['blocked'] for r in rows)} 份",
+        f"　·　Verifier 攔截草稿 {sum(r['blocked'] for r in rows)} 份"
+        f"（其中 {sum(r['repaired'] for r in rows)} 份只刪句子、不必重寫）"
+        f"　·　LLM 呼叫 {sum(r['llm_calls'] for r in rows)} 次（平均每題 {sum(r['llm_calls'] for r in rows) / len(rows):.1f} 次）",
         "",
         (f"> ⚠️ 其中 {sum(1 for r in rows if r['llm_error'])} 題因 LLM 無法使用（{next(r['llm_error'] for r in rows if r['llm_error'])}）"
          "改用離線規則回答，這次結果不能代表 LLM 模式。" if any(r["llm_error"] for r in rows) else ""),
@@ -146,6 +162,10 @@ def main():
     ]
     for t, rs in by_type.items():
         lines.append(f"| {t} | {len(rs)} | {sum(r['pass'] for r in rs)} |")
+    reasons = Counter(re.sub(r"\d+|「[^」]*」|（[^）]*）|\[[^]]*\]", "…", p) for r in rows for p in r["problems"])
+    if reasons:
+        lines += ["", "**Verifier 攔截原因**（數字與名稱以 … 代替，同類合併）", "", "| 原因 | 次數 |", "| --- | --- |"]
+        lines += [f"| {k} | {v} |" for k, v in reasons.most_common()]
     lines += ["", "| ID | 類型 | 問題 | 標準答案 | 結果 | 工具 | 細節 | 秒 |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for r in rows:
         d = {k: v for k, v in r["detail"].items() if v not in (None, [], "")}

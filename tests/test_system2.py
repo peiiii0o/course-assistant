@@ -5,9 +5,13 @@ System 2 自動測試（不需要 Cloudflare 憑證）：用「假的 LLM」重�
     python tests/test_system2.py
 """
 import json
+import os
 import sys
 from pathlib import Path
 
+# 測試固定用 479 門的資料快照：正式的 courses.db 會隨全校同步更新，測試裡的數字（90 門、192 門…）不會跟著變
+FIXTURE_DB = Path(__file__).resolve().parent / "fixtures" / "courses_479.db"
+os.environ["COURSES_DB"] = str(FIXTURE_DB)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import verifier                      # noqa: E402
@@ -231,7 +235,7 @@ check("新問題不會被當成選課", not tr["evidence"] or tr["evidence"][0][
 print("17. fju-sync：比對官網與資料庫（用資料庫裡存的原始 JSON 模擬官網回應，不連網）")
 import os, shutil, sqlite3, tempfile                       # noqa: E401
 tmp = Path(tempfile.mkdtemp()) / "courses.db"
-shutil.copy(Path(__file__).resolve().parents[1] / "courses.db", tmp)
+shutil.copy(FIXTURE_DB, tmp)
 os.environ["COURSES_DB"] = str(tmp)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "mcp_servers"))
 import fju_sync_server as fs                               # noqa: E402
@@ -406,7 +410,7 @@ check("LLM 把新問題當追問、沿用上一輪課號 → 不採用", tool ==
 
 print("25. 否定與複合的時段條件（2026-12-04 實測：「不想星期五晚上上課」查出的正好是星期五晚上的課）")
 import sqlite3 as _sq                                      # noqa: E402
-_db = _sq.connect(f"file:{Path(__file__).resolve().parents[1] / 'courses.db'}?mode=ro", uri=True)
+_db = _sq.connect(f"{FIXTURE_DB.as_uri()}?mode=ro", uri=True)
 _type = dict(_db.execute("SELECT jonCouSn, reqSelCNa FROM courses"))
 _credit = dict(_db.execute("SELECT jonCouSn, credit FROM courses"))
 _slots = {}
@@ -444,6 +448,70 @@ tr = a.ask("不想星期五晚上上課，有什麼選修課？")
 args = tr["evidence"][0]["args"] if tr["evidence"] else {}
 check("LLM 把否定寫成 weekday=5, evening=true → 改用規則的排除條件",
       args.get("exclude_weekdays") == [5] and "weekday" not in args, args)
+
+print("26. 全校資料：短課名（英文、體育）是一般用語，不該誤判")
+cat_big = {**catalog, "course_names": catalog["course_names"] + ["英文", "體育", "國文"]}
+ev = [{"tool": "get_course", "args": {}, "result": hub.call("get_course", {"course_id": 749446})}]
+v = verifier.verify("這門課以中文授課，不是英文授課。\n- [749446] 程式設計概論｜吳周駿｜3 學分", ev, cat_big, "吳周駿的課")
+check("「英文授課」不算提到「英文」這門課", v["ok"], v["problems"])
+v = verifier.verify("也可以修「體育」。\n- [749446] 程式設計概論｜吳周駿｜3 學分", ev, cat_big, "吳周駿的課")
+check("用「」推薦不在結果裡的「體育」→ 攔截", not v["ok"], v["problems"])
+
+print("27. 全校資料：match_terms 不把「全英文授課」的英文當成「英文」課")
+import course_sql_server as _cs                             # noqa: E402
+_tmp2 = Path(tempfile.mkdtemp()) / "c.db"
+shutil.copy(FIXTURE_DB, _tmp2)
+_c = sqlite3.connect(_tmp2)
+_c.execute("INSERT INTO courses SELECT 999001, hy, ht, avaNO, '英文', couENa, tchNo, '測試老師', credit, reqSelCNa, 0 "
+           "FROM courses WHERE jonCouSn = 749446")
+_c.commit(); _c.close()
+_cs.DB_PATH = _tmp2
+check("「全英文授課的選修課」不比對到英文課", _cs.match_terms("全英文授課的選修課")["courses"] == [])
+check("「我想修英文」仍比對到英文課", _cs.match_terms("我想修英文")["courses"] == ["英文"])
+
+print("28. 草稿只有一句錯 → 刪掉那一句，不再呼叫 LLM（省額度、省時間）")
+fc = FakeCloudflare([tc("filter_courses", **{"name_contains": "程式設計(一)", "dept": "資工一乙"}),
+                     js("這門課由王國華老師授課。這門課在星期一和星期五上課。", [743463])])
+tr = run(fc, "資工一乙的程式設計(一)什麼時候上課？")
+calls_answer = sum(1 for p in fc.payloads if "tools" not in p)
+check("只呼叫 Answer agent 一次", calls_answer == 1, calls_answer)
+check("錯的星期五那句被刪掉", "星期五" not in tr["answer"] and "王國華老師授課" in tr["answer"] and tr["verified"],
+      tr["answer"][:80])
+check("查核紀錄有 repair 步驟", any(s["step"] == "repair" for s in tr["steps"]))
+
+print("29. 總數由系統依工具 count 產生，不靠 LLM")
+fc = FakeCloudflare([tc("filter_courses", credit_min=3, req_type="選修"), js("以下是部分 3 學分以上的選修課。", [752657])])
+tr = run(fc, "推薦 3 學分以上的選修課")
+check("自動加上「共 90 門」", tr["answer"].startswith("共 90 門") and tr["verified"], tr["answer"][:40])
+check("一次就通過", len(tr["attempts"]) == 1)
+
+print("30. 編造課程內容（「這門課會教深度學習」）→ 用 outline_contains 查大綱後攔截")
+check("抽出內容說法的關鍵詞", verifier.content_terms("這門課會教 Python 與資料分析的方法。") == ["Python", "資料分析"],
+      verifier.content_terms("這門課會教 Python 與資料分析的方法。"))
+fc = FakeCloudflare([tc("filter_courses", **{"name_contains": "程式設計(一)", "dept": "資工一乙"}),
+                     js("這門課由王國華老師授課。這門課會教深度學習和量子電腦。", [743463])])
+tr = run(fc, "資工一乙的程式設計(一)在教什麼？")
+check("刪掉編造的內容那句", "深度學習" not in tr["answer"] and "王國華" in tr["answer"] and tr["verified"], tr["answer"][:80])
+rep_step = next((s for s in tr["steps"] if s["step"] == "repair"), None)
+check("原因寫的是大綱找不到", rep_step is not None and any("深度學習" in d for d in rep_step["dropped"]))
+_real = hub.call("outline_contains", {"course_ids": [743463], "phrases": ["程式"]})["found"]["程式"]
+fc = FakeCloudflare([tc("filter_courses", **{"name_contains": "程式設計(一)", "dept": "資工一乙"}),
+                     js("這門課會教程式的基本概念。", [743463])])
+tr = run(fc, "資工一乙的程式設計(一)在教什麼？")
+check("大綱有寫的內容可以說", bool(_real) and "程式的基本概念" in tr["answer"] and tr["verified"], tr["answer"][:60])
+check("Router 看不到 outline_contains", "outline_contains" not in [t["name"] for t in __import__("router_agent").tool_specs(hub.tools)])
+
+print("31. 英文問題可以用英文老師姓名")
+import en_query                                            # noqa: E402
+check("全名（名在前）", "許經典" in en_query.to_zh("Which courses does Jing-Tean Sheu teach?")[0])
+check("全名（姓在前、沒有連字號）", "許經典" in en_query.to_zh("sheu jingtean evening courses")[0])
+check("稱謂＋唯一的姓", "許經典" in en_query.to_zh("What does Professor Sheu teach?")[0])
+check("所有格", en_query.to_zh("Is Hsuan-Yu Tseng's course required?")[0].startswith("曾宣瑜 課"),
+      en_query.to_zh("Is Hsuan-Yu Tseng's course required?")[0])
+check("姓不唯一（Tseng 有 4 位）→ 不猜", "曾" not in en_query.to_zh("Prof. Tseng's courses")[0])
+a = Assistant(hub=hub, llm=None, log=False)
+tr = a.ask("Which courses does Jing-Tean Sheu teach?")
+check("完整流程：列出許經典的課", "許經典" in tr["answer"] and tr["verified"], tr["answer"][:60])
 
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()

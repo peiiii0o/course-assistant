@@ -8,12 +8,13 @@ i18n.py：介面的中英文切換（只用在 src/app.py）
   不把中文回答丟給 LLM 翻譯，所以英文回答裡的數字和課程一定和查核過的資料一致。
 """
 
+import os
 import re
 import sqlite3
 from functools import lru_cache
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parents[1] / "courses.db"
+DB_PATH = Path(os.environ.get("COURSES_DB", Path(__file__).resolve().parents[1] / "courses.db"))
 
 TEXT = {
     "zh": {
@@ -88,7 +89,8 @@ TEXT = {
         "sync_write": "寫入資料庫", "sync_written": "{name} 已更新：",
         # 查核紀錄
         "steps": {"guard": "安全檢查", "router": "判斷要查什麼", "tool": "查詢課程資料",
-                  "answer": "撰寫回答", "verifier": "核對回答", "fallback": "改用資料直接產生回答",
+                  "answer": "撰寫回答", "verifier": "核對回答", "repair": "刪掉沒有根據的句子",
+                  "fallback": "改用資料直接產生回答",
                   "translate": "把英文問題轉成中文條件"},
         "router_by": "，由 {by} 判斷：{reason}", "by": {"llm": "LLM", "rules": "規則"},
         "draft_n": "第 {n} 版", "draft_ok": "第 {n} 版通過", "draft_bad": "第 {n} 版不通過",
@@ -172,6 +174,7 @@ TEXT = {
         "sync_write": "Write to database", "sync_written": "{name} updated: ",
         "steps": {"guard": "Safety check", "router": "Decide what to look up", "tool": "Query course data",
                   "answer": "Write the answer", "verifier": "Check the answer",
+                  "repair": "Remove unsupported sentences",
                   "fallback": "Answer built directly from the data",
                   "translate": "Turn the English question into Chinese conditions"},
         "router_by": ", decided by {by}: {reason}", "by": {"llm": "LLM", "rules": "rules"},
@@ -180,7 +183,7 @@ TEXT = {
 }
 
 STEP_AGENT = {"guard": "Guard", "router": "Router agent", "tool": "MCP",
-              "answer": "Answer agent", "verifier": "Verifier agent", "fallback": "Safe answer",
+              "answer": "Answer agent", "verifier": "Verifier agent", "repair": "Verifier agent", "fallback": "Safe answer",
               "translate": "rules"}
 
 # 示範問題：(中文標籤, 英文標籤, 送出的中文問題)；系統只懂中文問題，英文模式只換顯示的文字
@@ -243,7 +246,7 @@ def t(lang, key, **kw):
 def _en_names():
     """課號 → 官方英文課名（唯讀開啟資料庫，只用來顯示）。"""
     try:
-        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
         try:
             return {int(i): (n or "").strip() for i, n in conn.execute("SELECT jonCouSn, couENa FROM courses")}
         finally:
@@ -329,6 +332,9 @@ def note(s, lang):
     }
     if s in known:
         return known[s]
+    m = re.match(r"刪除 (\d+) 句沒有資料支持的句子，不必重寫", s)
+    if m:
+        return f"removed {m.group(1)} unsupported sentence(s) instead of a full rewrite"
     if "改用工具資料直接產生的回答" in s:
         return "the LLM was unavailable, so the answer was built directly from the tool data"
     return s
