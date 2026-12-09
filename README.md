@@ -30,14 +30,14 @@ Full KPI definitions: [KPI.md](KPI.md). Latest before/after results: [docs/eval_
 
 | Measure | Result | Mode and date | Report |
 |---|---|---|---|
-| System 1 failure cases fixed | 9 of 9 | LLM mode (Llama 3.3 70B), 2026-12-04 | [docs/eval_system2.md](docs/eval_system2.md) |
-| Benchmark (33 midterm questions + 5 off-topic) | 38 of 38; 0 of 175 listed course IDs wrong; Verifier blocked 19 drafts | LLM mode, 2026-12-04 | [docs/benchmark_system2.md](docs/benchmark_system2.md) |
-| Median / slowest response time | 4.34 s / 13.16 s (target: median ≤ 10 s) | LLM mode benchmark, 2026-12-04 | same |
+| System 1 failure cases fixed | 9 of 9; median 4.27 s, slowest 10.40 s | LLM mode (Llama 3.3 70B), 2026-12-09, 479-course data | [docs/eval_system2.md](docs/eval_system2.md) |
+| Benchmark (33 midterm questions + 5 off-topic) | 38 of 38; 0 of 167 listed course IDs wrong; Verifier blocked 10 drafts (8 fixed by removing sentences only) | LLM mode, 2026-12-09, 479-course data | [docs/benchmark_system2.md](docs/benchmark_system2.md) |
+| Median / slowest response time | 4.65 s / 14.99 s (target: median ≤ 10 s) | LLM mode benchmark, 2026-12-09 | same |
 | Benchmark, offline fallback | 38 of 38; 0 of 177 listed course IDs wrong | Offline rule mode, 2026-12-04 | [docs/benchmark_system2_offline.md](docs/benchmark_system2_offline.md) |
 | Failure cases, offline fallback | 9 of 9 | Offline rule mode, 2026-12-04 | [docs/eval_system2_offline.md](docs/eval_system2_offline.md) |
-| Automated checks (fake LLM, no API key) | 85 of 85 | 2026-12-04 | `tests/test_system2.py` |
+| Automated checks (fake LLM, no API key) | 126 of 126 | 2026-12-09 | `tests/test_system2.py` |
 
-The first LLM-mode benchmark run on 2026-12-04 scored 36 of 38; the two failures and their fixes are in [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The slowest answers are the ones where the Verifier blocked a draft and the Answer agent rewrote it.
+The first LLM-mode benchmark run on 2026-12-04 scored 36 of 38; the two failures and their fixes are in [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The 2026-12-09 eval and benchmark ran on the 479-course data, just before the database was replaced with every course of the semester (4,909 sections); the benchmark's expected answers are computed from `courses.db`, so a run on the full data is not directly comparable. The slowest answers are the ones where the Verifier blocked a draft and the Answer agent rewrote it.
 
 Poster: [A3 poster (PDF)](docs/%5BGroup_05%5D_FJU_Course_Assistant_Poster.pdf), source in `docs/poster/`. Backup demo video (offline mode, 89 s): `docs/Group_05_Demo_Backup.mp4`.
 
@@ -48,7 +48,7 @@ Poster: [A3 poster (PDF)](docs/%5BGroup_05%5D_FJU_Course_Assistant_Poster.pdf), 
 - **My timetable.** 「＋ 加入課表」 under an answer adds a course; 「我的課表」 (top right) shows a weekly grid with clashes in red, total credits, and 「比較這幾門」, which asks the assistant to compare them. It lives in the browser session only and does not change the question-answering pipeline.
 - **Every course links to its official syllabus** (outline.fju.edu.tw, Chinese or English page), so students can check the source themselves.
 - **Full lists.** When an answer shows 10 of N courses, 「顯示全部 N 門」 lists them all (same tool, same conditions, up to 100).
-- **Honest about coverage.** 「查無資料」 says the system covers 479 sections of term 115-1, not every FJU course, and links to the official search.
+- **Honest about coverage.** 「查無資料」 says how many sections of which term the system covers (4,909 sections of term 115-1 since 2026-12-09) and links to the official search.
 - **Chinese / English interface, light / dark background** (top right and the ⋮ menu).
 
 ## How System 2 works
@@ -91,7 +91,7 @@ app.py, rag_core.py          System 1 (naive RAG baseline, kept for comparison)
 fju_list_scraper.py, fju_outline_fetcher.py   Data collection from outline.fju.edu.tw
 fju_sync_full.py             Whole-semester sync: list, outlines (resumable), promote
 benchmark.py, run_edge_tests.py               System 1 tests
-courses.db                   479 course sections (academic year 115, semester 1)
+courses.db                   4,909 course sections, every course of academic year 115, semester 1
 ```
 
 ## Setup and run
@@ -128,7 +128,7 @@ To use the MCP servers from another MCP client (for example Claude Desktop), poi
 
 ## Whole-semester data
 
-`fju_sync_full.py` replaces the keyword-collected 479 sections with every course of the semester. Run it on your own computer (it needs to reach outline.fju.edu.tw):
+`fju_sync_full.py` replaces the keyword-collected 479 sections with every course of the semester (done on 2026-12-09: 4,909 sections, all with outlines). Run it on your own computer (it needs to reach outline.fju.edu.tw):
 
 ```bash
 python fju_sync_full.py count                  # how many courses, how long it will take (1 request)
@@ -146,7 +146,7 @@ Outlines already fetched for the 479 courses are reused. Raw JSON stays in `data
 - 「沒有期末考」 is judged from the official 學習評量 list; an exam that is not listed is not proof that none exists. The tools state this basis in every answer.
 - The Verifier checks facts it can compare with data: course IDs, names, teachers, credits, totals, weekdays, assessment items, quoted names and content words after verbs such as 會教／介紹／涵蓋. A content claim phrased without those verbs, or a paraphrase that does not reuse the outline's words, is not checked.
 - Topic search is judged against keyword lists we wrote by hand; relevance for open questions such as 「我想學網頁開發」 is approximate.
-- Until `fju_sync_full.py promote` has been run, the database holds the 479 sections collected by keyword, not every course at FJU, so 「查無資料」 can mean "not in our data"; the answer says so. Automated tests always use the frozen 479-course snapshot in `tests/fixtures/`, so their numbers do not change when the data grows.
+- Since 2026-12-09 the database holds every course of term 115-1 (4,909 sections). Other terms are not included, and the data is a snapshot, so 「查無資料」 can still mean "not in our data"; the answer says so and links to the official search. The vector index covers all 4,909 sections (built 2026-12-09). Automated tests always use the frozen 479-course snapshot in `tests/fixtures/`, so their numbers do not change when the data grows.
 - English questions work for the phrases `src/en_query.py` knows. Teacher names work in English in any order (「Jing-Tean Sheu」, 「Sheu Jingtean」); a surname alone needs a title and must be unique (「Professor Sheu」), otherwise it is not guessed.
 - Time clashes are judged by weekday and period only: the outline data we collect has no odd/even-week field, so such courses cannot be told apart.
 - After `refresh_course` writes new data, the vector index is out of date until `python rag_core.py build` is run; `sync_status` reports this.

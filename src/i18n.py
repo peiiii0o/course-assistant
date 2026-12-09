@@ -39,7 +39,7 @@ TEXT = {
         "tt_compare": "比較這幾門", "tt_clear": "清空課表", "tt_remove": "移除",
         "tt_note": "課表只存在這次瀏覽，重新整理頁面就會清空；衝堂依上課星期與節次判斷（不考慮單雙週）。",
         "tt_days": ["一", "二", "三", "四", "五", "六"],
-        "coverage": "本系統收錄 {terms} 學期 {n} 個班（用關鍵字從課程大綱系統取得），不是全校課程。"
+        "coverage": "本系統收錄 {terms} 學期 {n} 個班（資料來自官方課程大綱系統，不一定是最新版本）。"
                     "沒找到不代表學校沒開，可以到<a href=\"{url}\" target=\"_blank\">官方課程大綱系統</a>再確認。",
         "official": "官方大綱", "show_all": "顯示全部 {n} 門", "show_first": "顯示前 {k} 門（共 {n} 門）",
         "theme_dark": "切換成深色背景", "theme_light": "切換成淺色背景",
@@ -55,7 +55,7 @@ TEXT = {
         "menu_about_title": "關於",
         "menu_about": "輔大課程大綱選課助理（第 5 組）。資料來自輔大課程大綱系統，"
                       "每個回答都先和資料核對；資料裡沒有的就回答「查無資料」。"
-                      "目前收錄 115-1 學期 479 個班，不是全校課程。",
+                      "目前收錄 115-1 學期全校課程。",
         "thinking": "查詢中…",
         "failed": "查詢失敗：{msg}",
         "quota": "今天的 AI 使用額度已用完，請稍後再試。",
@@ -120,8 +120,8 @@ TEXT = {
         "tt_note": "The timetable lives only in this browser session and is cleared when the page reloads; "
                    "clashes are judged by weekday and period (odd/even weeks are not considered).",
         "tt_days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        "coverage": "This system covers {n} course sections from term {terms} (collected from the syllabus "
-                    "system by keyword), not every course at FJU. Not found here does not mean it is not offered: "
+        "coverage": "This system covers {n} course sections from term {terms} (taken from the official syllabus "
+                    "system; it may not be the latest version). Not found here does not mean it is not offered: "
                     "check the <a href=\"{url}\" target=\"_blank\">official syllabus system</a>.",
         "official": "Official syllabus", "show_all": "Show all {n} courses", "show_first": "Show the first {k} of {n}",
         "theme_dark": "Switch to dark background", "theme_light": "Switch to light background",
@@ -139,7 +139,7 @@ TEXT = {
         "menu_about_title": "About",
         "menu_about": "FJU course assistant (Group 05). Data comes from the FJU syllabus system; "
                       "every answer is checked against it, and questions the data can’t answer get “No data found”. "
-                      "It currently covers 479 sections from term 115-1, not every FJU course.",
+                      "It currently covers every FJU course in term 115-1.",
         "thinking": "Searching…",
         "failed": "Search failed: {msg}",
         "quota": "Today's AI quota is used up. Please try again later.",

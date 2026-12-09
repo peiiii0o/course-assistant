@@ -53,7 +53,7 @@ code{font-family:"DejaVu Sans Mono",monospace;font-size:8.6pt;background:#eef3f1
   <div class="kicker">AI Language Model Integration · Final Project · Knowledge Services &amp; RAG</div>
   <h1>FJU Course Assistant<span class="zh">輔大課程大綱選課助理</span></h1>
   <div class="tag">Answers are checked against the official FJU course outlines. No data? It says <b class="cjk">「查無資料」</b> (No data found), never a guess.</div>
-  <div class="meta"><span class="cjk">Group 05 · 林軒宏 · 陳沛慈 · 郭昭佑 · 張齊祐</span><span>479 course sections · FJU outline system, academic year 115, semester 1</span></div>
+  <div class="meta"><span class="cjk">Group 05 · 林軒宏 · 陳沛慈 · 郭昭佑 · 張齊祐</span><span>4,909 course sections (every course) · FJU outline system, academic year 115, semester 1</span></div>
 </header>
 <main>
 <div class="row c2">
@@ -86,10 +86,10 @@ code{font-family:"DejaVu Sans Mono",monospace;font-size:8.6pt;background:#eef3f1
 
 <h2><span class="n">4</span>Results</h2>
 <div class="stats4">
-  <div class="stat"><div class="v">9<small> / 9</small></div><div class="l">System 1 failure cases fixed</div><div class="s">LLM mode, Llama 3.3 70B · 27 Nov 2026</div></div>
-  <div class="stat t"><div class="v">38<small> / 38</small></div><div class="l">benchmark questions; 0 of 175 listed course IDs wrong</div><div class="s">LLM mode · 4 Dec 2026</div></div>
-  <div class="stat"><div class="v">85<small> / 85</small></div><div class="l">automated checks, incl. drafts with invented facts</div><div class="s">tests/test_system2.py</div></div>
-  <div class="stat t"><div class="v">4.3<small> s</small></div><div class="l">median response time (target ≤ 10 s)</div><div class="s">LLM mode · 38 benchmark questions</div></div>
+  <div class="stat"><div class="v">9<small> / 9</small></div><div class="l">System 1 failure cases fixed</div><div class="s">LLM mode, Llama 3.3 70B · 9 Dec 2026</div></div>
+  <div class="stat t"><div class="v">38<small> / 38</small></div><div class="l">benchmark questions; 0 of 167 listed course IDs wrong</div><div class="s">LLM mode · 9 Dec 2026 · 479-section data</div></div>
+  <div class="stat"><div class="v">126<small> / 126</small></div><div class="l">automated checks, incl. drafts with invented facts</div><div class="s">tests/test_system2.py</div></div>
+  <div class="stat t"><div class="v">4.7<small> s</small></div><div class="l">median response time (target ≤ 10 s)</div><div class="s">LLM mode · 38 benchmark questions</div></div>
 </div>
 <table class="cjk" style="margin-bottom:5mm">
   <tr><th style="width:7%">Case</th><th style="width:33%">Question</th><th style="width:26%">System 1 (before)</th><th style="width:31%">System 2 (after)</th><th></th></tr>
@@ -106,7 +106,7 @@ code{font-family:"DejaVu Sans Mono",monospace;font-size:8.6pt;background:#eef3f1
       <li><b>Compare &amp; clash check:</b> <span class="cjk">「749446 和 743463 有沒有衝堂？」</span> — never guesses a section.</li>
       <li><b>My timetable:</b> weekly grid, clashes in red, total credits.</li>
       <li><b>English questions</b> turned into conditions by rules, so they work offline too.</li>
-      <li><b>Official syllabus link</b> on every course; <span class="cjk">「查無資料」</span> notes we cover 479 of 4,909 sections.</li>
+      <li><b>Official syllabus link</b> on every course; <span class="cjk">「查無資料」</span> says what the data covers and links to the official search.</li>
     </ul>
   </div>
   <div class="card">
@@ -114,7 +114,7 @@ code{font-family:"DejaVu Sans Mono",monospace;font-size:8.6pt;background:#eef3f1
     <ul class="steps">
       <li><b>Grounded arguments:</b> names the LLM passes to tools must exist in the question or database (it once wrote <span class="cjk">选成</span> for <span class="cjk">選修</span>).</li>
       <li><b>Rule-based Verifier:</b> IDs, credits, totals, weekdays, exams and clashes checked line by line.</li>
-      <li><b>One retry, then a safe answer;</b> offline fallback when the LLM quota runs out.</li>
+      <li><b>Drop the wrong sentences first;</b> if nothing is left, one rewrite, then a safe answer from data. Offline fallback when the LLM quota runs out.</li>
     </ul>
   </div>
   <div class="card lesson">

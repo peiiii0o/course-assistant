@@ -29,7 +29,7 @@
 
 ## 改完之後
 
-- 把做了什麼、數字有沒有變、還剩什麼，寫進 `PROJECT_STATUS.md` 的「目前狀態」「待辦」「更新紀錄」。
+- 把做了什麼、數字有沒有變、還剩什麼，寫進 `PROJECT_STATUS.md` 的「目前狀態」「待辦」「更新紀錄」，並在 `WORKLOG.md` 最上面加一段詳細紀錄（檔案、數字、備份位置、剩下的事）。
 - 數字變了（測試數、benchmark、回應時間）的話，提醒組員：`README.md`、`KPI.md`、海報（`docs/poster/poster.html`）、簡報、講稿也要一起更新。
 - commit 訊息用英文、一句話說清楚改了什麼。push 前先 `git pull`。
 

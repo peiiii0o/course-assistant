@@ -191,6 +191,22 @@ Fix: `filter_courses` in `course-sql` gained `weekdays`, `period` (早上 D1–D
 
 **Lesson.** The Verifier answers "does the answer match the data the tool returned?", not "did we ask the tool the right question?". Routing needs its own tests, written from the student's wording, with ground truth computed outside the system.
 
+## LLM-mode re-run, 2026-12-09
+
+Run on the 479-course `courses.db`, with Cloudflare credentials, right before the database was replaced with the whole semester. No question fell back to offline rules (no 429).
+
+| Script | Result | Response time | Report |
+| --- | --- | --- | --- |
+| `src/eval_system2.py` | 9 of 9 | median 4.27 s, slowest 10.40 s | `docs/eval_system2.md` |
+| `src/benchmark_system2.py` | 38 of 38; 0 of 167 listed course IDs wrong | median 4.65 s, slowest 14.99 s | `docs/benchmark_system2.md` |
+| `tests/test_system2.py` (fake LLM) | 126 of 126 | — | — |
+
+The Verifier blocked 10 benchmark drafts. 8 were fixed by deleting only the wrong sentences; 7 of the 10 claimed course content that `outline_contains` could not find in the outline, and 3 named a course the tool had not returned.
+
+**Vector threshold (`src/tune_search.py`).** For 10 questions with no matching course, the most similar course scored up to 0.623 (「有沒有烹飪課」). For 10 questions with matching courses, the best matching course scored as low as 0.575 (「想了解人工智慧」). The two groups overlap, so vector similarity alone cannot separate them. We kept keyword-first search and the stricter vector-only threshold of 0.7 rather than the script's suggested 0.643, because a lower threshold risks answering an off-topic question instead of saying 「查無資料」.
+
+**Data change.** After this run, `fju_sync_full.py promote` replaced `courses.db` with every course of term 115-1 (4,909 sections, all with outlines; the old file is kept in `data/`). Benchmark and eval ground truth are computed from `courses.db`, so runs after this date are not directly comparable with the numbers above. Automated tests use the frozen 479-course snapshot and are unaffected.
+
 ## Reflection
 
 - Most System 1 errors were retrieval problems, not language problems: a filter question needs SQL and an exact total, not the five most similar outlines. Giving those questions to MCP tools fixed them without any prompt engineering.

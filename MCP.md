@@ -22,7 +22,7 @@ System 1 的失敗（詳見 `VERIFICATION_LOG.md`）多半是結構化問題交�
 | 元件 | 檔案 | 狀態 |
 |---|---|---|
 | MCP Server：course-sql | `src/mcp_servers/course_sql_server.py` | 已完成 |
-| MCP Server：course-search | `src/mcp_servers/course_search_server.py` | 已完成（向量索引 479 門） |
+| MCP Server：course-search | `src/mcp_servers/course_search_server.py` | 已完成（向量索引：全校 4,909 門，12/09 建好） |
 | MCP Server：fju-sync | `src/mcp_servers/fju_sync_server.py` | 已完成：檢查資料新鮮度、與官網比對、確認後更新 |
 | MCP Client | `src/mcp_hub.py` | 已完成：stdio 啟動兩個 Server、保持連線、讀取 Resource |
 | Guard | `src/router_agent.py` | 已完成（規則式） |
