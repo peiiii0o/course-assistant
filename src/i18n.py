@@ -39,7 +39,7 @@ TEXT = {
         "tt_search_none": "查無資料",
         "tt_col": "課表", "find_btn": "🔍 搜尋課程", "find_title": "搜尋課程", "find_tt_n": "課表裡現在有 {n} 門，按右上角「我的課表」看週課表。",
         "tt_list": "清單", "tt_list_cols": ["課號", "課名", "教師", "學分", "上課時間", "評量（官方學習評量清單）", ""],
-        "tt_exam": "篩選（依官方學習評量清單）", "tt_exam_opts": ["沒有期中考", "沒有期末考", "沒有報告"],
+        "tt_exam": "篩選（依官方學習評量清單）", "tt_exam_opts": ["沒有期中考", "沒有期末考", "沒有報告", "沒有作業"],
         "tt_found": "找到 {n} 門（最多列 30 門）。",
         "tt_exam_note": "沒有評量清單的課不列入（查無資料，不猜）。", "tt_pick_cmp": "選要比較的課（最多 {n} 門）", "tt_add_short": "＋ 加入", "tt_in_short": "✓ 已加入",
         "tt_add_help": "加入我的課表", "tt_in_help": "已在課表，再按一下移除", "removed_tt": "已從課表移除：{name}",
@@ -47,7 +47,7 @@ TEXT = {
         "tt_total": "共 {n} 門、{c} 學分", "tt_clash": "衝堂：{when}（{names}）", "tt_ok": "目前沒有衝堂",
         "tt_compare": "比較這幾門", "tt_clear": "清空課表", "tt_remove": "移除",
         "tt_note": "課表只存在這次瀏覽，重新整理頁面就會清空；衝堂依上課星期與節次判斷（不考慮單雙週）。",
-        "tt_days": ["一", "二", "三", "四", "五", "六"],
+        "tt_days": ["週一", "週二", "週三", "週四", "週五", "週六", "週日"], "tt_corner": "節次／時間",
         "coverage": "本系統收錄 {terms} 學期 {n} 個班（資料來自官方課程大綱系統，不一定是最新版本）。"
                     "沒找到不代表學校沒開，可以到<a href=\"{url}\" target=\"_blank\">官方課程大綱系統</a>再確認。",
         "official": "官方大綱", "show_all": "顯示全部 {n} 門", "show_first": "顯示前 {k} 門（共 {n} 門）",
@@ -128,7 +128,7 @@ TEXT = {
         "tt_search_none": "No data found",
         "tt_col": "Timetable", "find_btn": "🔍 Find courses", "find_title": "Find courses", "find_tt_n": "Your timetable has {n} courses; open “My timetable” (top right) to see it.",
         "tt_list": "List", "tt_list_cols": ["ID", "Course", "Teacher", "Credits", "Time", "Assessment (official list)", ""],
-        "tt_exam": "Filter (official assessment list)", "tt_exam_opts": ["No midterm", "No final", "No reports"],
+        "tt_exam": "Filter (official assessment list)", "tt_exam_opts": ["No midterm", "No final", "No reports", "No homework"],
         "tt_found": "Found {n} (showing up to 30). ",
         "tt_exam_note": "Courses without an assessment list are left out (no data, no guessing).", "tt_pick_cmp": "Choose courses to compare (up to {n})", "tt_add_short": "+ Add", "tt_in_short": "✓ Added",
         "tt_add_help": "Add to my timetable", "tt_in_help": "In your timetable; click again to remove",
@@ -138,7 +138,7 @@ TEXT = {
         "tt_compare": "Compare these", "tt_clear": "Clear timetable", "tt_remove": "Remove",
         "tt_note": "The timetable lives only in this browser session and is cleared when the page reloads; "
                    "clashes are judged by weekday and period (odd/even weeks are not considered).",
-        "tt_days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "tt_days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "tt_corner": "Period / time",
         "coverage": "This system covers {n} course sections from term {terms} (taken from the official syllabus "
                     "system; it may not be the latest version). Not found here does not mean it is not offered: "
                     "check the <a href=\"{url}\" target=\"_blank\">official syllabus system</a>.",

@@ -84,7 +84,11 @@ table.ct.cmp td:first-child {{ color: #6b7280; font-weight: 600; white-space: no
 table.ct.cmp td:nth-child(2) {{ font-weight: 400; color: #1f2937; }}
 table.ct.tt th, table.ct.tt td {{ text-align: center; font-size: .78rem; padding: 6px 4px; }}
 table.ct.tt td {{ font-weight: 500 !important; color: #1f2937 !important; min-width: 70px; height: 30px; }}
-table.ct.tt tbody th {{ background: #f6f7fa; color: #6b7280; width: 44px; }}
+table.ct.tt tbody th {{ background: #f6f7fa; color: #6b7280; width: 86px; white-space: nowrap; }}
+table.ct.tt {{ table-layout: fixed; }}
+table.ct.tt thead th:first-child {{ width: 86px; }}
+table.ct.tt .tt-time {{ font-size: .68rem; font-weight: 400; color: #8a93a6; }}
+table.ct.tt tr.tt-noon td, table.ct.tt tr.tt-noon th {{ border-top: 2px solid #e3e6ec; border-bottom: 2px solid #e3e6ec; }}
 table.ct.tt td.tt-clash {{ background: #fbd5d5 !important; color: #991b1b !important; font-weight: 700 !important; }}
 .st-key-tt-open button {{ border-radius: 999px; font-size: .85rem; }}
 .asked-as {{ text-align: right; font-size: .78rem; color: #6b7280; margin: -4px 0 8px; }}
@@ -547,6 +551,12 @@ def render_detail(c, question=""):
 
 # ---------- 我的課表（只在介面，不經過問答流程；資料來自 get_course） ----------
 PERIODS = ["D1", "D2", "D3", "D4", "DN", "D5", "D6", "D7", "D8", "E0", "E1", "E2", "E3", "E4"]
+# 輔大節次時間（2026-12-11 查自系所公告的課表，學校註明「僅供參考，以開課系統為準」）：
+# D1–D8：圖資系 115-1 課表；DN、E0：管理學院 114-1 課表；E1–E4：藝文學程 115-1 課表
+PERIOD_TIME = {"D1": "08:10–09:00", "D2": "09:10–10:00", "D3": "10:10–11:00", "D4": "11:10–12:00",
+               "DN": "12:40–13:30", "D5": "13:40–14:30", "D6": "14:40–15:30", "D7": "15:40–16:30",
+               "D8": "16:40–17:30", "E0": "17:40–18:30", "E1": "18:40–19:30", "E2": "19:35–20:20",
+               "E3": "20:30–21:20", "E4": "21:25–22:10"}
 TT_MAX = 12
 
 
@@ -614,7 +624,7 @@ def tt_reopen():
 
 
 # 只篩「沒有」：學生想知道哪些課可以避開期中考、期末考、報告（「報告」含書面、口頭、期末報告）
-EXAM_FILTERS = [("lacks", "期中考"), ("lacks", "期末考"), ("lacks", "報告")]
+EXAM_FILTERS = [("lacks", "期中考"), ("lacks", "期末考"), ("lacks", "報告"), ("lacks", "作業")]
 
 
 def assess_has(c, kw):
@@ -745,8 +755,13 @@ def show_timetable():
     st.session_state.dlg = "tt"
     tt_search_box()
     ids = tt_ids()
-    if not ids:
+    if not ids:                                # 空的也先畫出整張課表，學生知道加進來會長什麼樣子
         st.markdown(f'<div class="muted">{t(LANG, "tt_empty")}</div>', unsafe_allow_html=True)
+        head = f'<th class="muted">{t(LANG, "tt_corner")}</th>' + "".join(f"<th>{d}</th>" for d in t(LANG, "tt_days")[:5])
+        body = "".join(f'<tr><th>{p}<div class="tt-time">{PERIOD_TIME[p]}</div></th>' + "<td></td>" * 5 + "</tr>"
+                       for p in PERIODS)
+        st.markdown(f'<div class="tbl"><table class="ct tt"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
+                    unsafe_allow_html=True)
         return
     cs = [tt_course(i) for i in ids]
     names = {c["id"]: i18n.course_name(c, LANG) for c in cs}
@@ -755,12 +770,12 @@ def show_timetable():
         for slot in tt_slots(c):
             grid.setdefault(slot, []).append(c["id"])
     clashes = {slot: who for slot, who in grid.items() if len(who) > 1}
-    days = list(range(1, 7 if any(d == 6 for d, _ in grid) else 6))
-    used = [p for p in PERIODS if any(p == sec for _, sec in grid)]
-    rows = PERIODS[PERIODS.index(used[0]):PERIODS.index(used[-1]) + 1] if used else []
+    # 一般課表的樣子：星期一到五（有週六、日的課才加），節次 D1–E4 全部列出，每一節標時間
+    days = list(range(1, 8 if any(d == 7 for d, _ in grid) else 7 if any(d == 6 for d, _ in grid) else 6))
+    rows = PERIODS
     palette = ["#dbe7fb", "#dff3ea", "#fdecd8", "#efe2f8", "#fbe0e6", "#e2f1f6", "#f3f0d6", "#e6e8ec"]
     color = {cid: palette[i % len(palette)] for i, cid in enumerate(ids)}
-    head = "<th></th>" + "".join(f"<th>{t(LANG, 'tt_days')[d - 1]}</th>" for d in days)
+    head = f'<th class="muted">{t(LANG, "tt_corner")}</th>' + "".join(f"<th>{t(LANG, 'tt_days')[d - 1]}</th>" for d in days)
     body = ""
     for p in rows:
         cells = ""
@@ -772,7 +787,8 @@ def show_timetable():
                 cells += f'<td style="background:{color[who[0]]}">{html.escape(names[who[0]])}</td>'
             else:
                 cells += "<td></td>"
-        body += f"<tr><th>{p}</th>{cells}</tr>"
+        body += (f'<tr{" class=tt-noon" if p == "DN" else ""}><th>{p}'
+                 f'<div class="tt-time">{PERIOD_TIME[p]}</div></th>{cells}</tr>')
     credits = sum(float(c.get("credit") or 0) for c in cs)
     st.markdown(f'<div class="count">{t(LANG, "tt_total", n=len(cs), c=fmt_credit(credits))}</div>',
                 unsafe_allow_html=True)
