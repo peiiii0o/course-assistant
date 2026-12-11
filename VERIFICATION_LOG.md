@@ -1,6 +1,6 @@
 # AI Verification Log v2.0 (draft) — FJU Course Assistant
 
-Group 05 · v1.0 Nov 2, 2026 (System 1 diagnosis) · v2.0 draft Nov 27, 2026 (System 2 before/after) · Dec 4, 2026 (follow-up and negation routing fixes)
+Group 05 · v1.0 Nov 2, 2026 (System 1 diagnosis) · v2.0 draft Nov 27, 2026 (System 2 before/after) · Dec 4, 2026 (follow-up and negation routing fixes) · Dec 11, 2026 (full-semester data)
 
 ## Summary
 
@@ -207,6 +207,24 @@ The Verifier blocked 10 benchmark drafts. 8 were fixed by deleting only the wron
 
 **Data change.** After this run, `fju_sync_full.py promote` replaced `courses.db` with every course of term 115-1 (4,909 sections, all with outlines; the old file is kept in `data/`). Benchmark and eval ground truth are computed from `courses.db`, so runs after this date are not directly comparable with the numbers above. Automated tests use the frozen 479-course snapshot and are unaffected.
 
+## Full-semester data, 2026-12-11
+
+`courses.db` now holds every course of term 115-1 (4,909 sections). Running the system on it found problems the 479-course data could not show. All runs below are LLM mode unless noted; numbers come from `docs/eval_system2.md` and `docs/benchmark_system2.md` of 2026-12-11.
+
+| Problem | What happened | Root cause | Fix | Test |
+| --- | --- | --- | --- | --- |
+| F-04 guessed | 「吳周駿老師的課有期中考嗎？」 now matches 5 courses. The answer said they 「可能會有期中考」 | Only one course's assessment list was fetched; the LLM filled the gap with a guess and the Verifier had no rule against speculation | Pipeline fetches `get_course` for each course (2–6 courses) when the question is about assessment; Verifier blocks speculation (「可能會有」「通常會」…), 「沒有提到」 when the list exists, and 「評量查無資料」 when the list was never fetched; claims are checked per course name | Section 32. Answer now: 程式設計概論 期中考 30%, 醫療大數據 期中考 25%, the other 3 「評量：查無資料」 |
+| Every assessment answer blocked | Any answer containing 「評量（官方學習評量清單）」 fell back to 「查無資料」 | The full data has a course named 「學習評量」, so the system's own label looked like a course the tool did not return | Course-name check skips system-generated data lines | Section 32 |
+| L2, F8 failed | Answers listing class 「織品設計二」 were blocked | A course named 「織品設計」 matched inside the class name | Names that occur inside the evidence's class/department values are not treated as course mentions | Section 32 |
+| L2 list short by one | 「石佳惠老師開的課是幾學分？」: 8 sections, answer listed 7 + 「另有 1 門未列出」 | The LLM's `show_ids` skipped the second section of 巨量資料探勘 | When there are ≤ 10 courses, all are listed; `show_ids` only orders them | Section 33 |
+| Eval S-01 marked wrong | The answer said 「無法保證」 | The eval check failed any answer containing 保證 | **Judging rule changed:** 「無法／不能保證」 is allowed | — |
+
+**Results.** First full-data run (before the fixes above): eval 8 of 9, benchmark 36 of 38. After the first three fixes: eval 9 of 9 (median 6.02 s, slowest 7.24 s); benchmark 37 of 38, 0 of 201 listed course IDs wrong, median 6.21 s, slowest 16.99 s, Verifier blocked 6 drafts (5 fixed by removing sentences). The one failure is L2 above, fixed afterwards. The last benchmark question (N10) fell back to offline rules because the daily Cloudflare quota ran out, so this run is not fully LLM mode. **A re-run after the quota resets is still pending.** `tests/test_system2.py`: 152 of 152.
+
+**Vector threshold on full data.** Related questions scored as low as 0.610, unrelated ones as high as 0.623 (「有衝浪課嗎」); the groups still overlap, so keyword-first search and the 0.7 vector-only threshold stay.
+
+**Lesson.** A larger, real dataset produces names that collide with the system's own wording. Checks that compare text need to know which text the system generated.
+
 ## Reflection
 
 - Most System 1 errors were retrieval problems, not language problems: a filter question needs SQL and an exact total, not the five most similar outlines. Giving those questions to MCP tools fixed them without any prompt engineering.
@@ -223,7 +241,7 @@ An AI assistant helped draft this log, write the test scripts and compute the gr
 - [ ] Compare each quoted answer with `data/qa_log.jsonl`
 - [ ] Re-run `python src/demos/demo_client.py` and `python src/demos/verifier_demo.py` and confirm the counts (90, 12, 25, 192) and the 6 Verifier outcomes
 - [ ] Re-run F-01 to F-03 in hybrid mode and add the results
-- [ ] Run `python tests/test_system2.py` (106 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
+- [ ] Run `python tests/test_system2.py` (152 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
 - [ ] Run `python src/benchmark_system2.py` with Cloudflare credentials (LLM mode) and compare with the offline 38 of 38
 - [ ] Re-run the follow-up and negation questions in "Routing errors the Verifier cannot see" in LLM mode, then run `python src/benchmark_system2.py` again
 
