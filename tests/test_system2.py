@@ -584,6 +584,41 @@ _i18n.TEXT["en"]["tt_col"] = _saved
 check("中英 key 一致", set(_i18n.TEXT["zh"]) == set(_i18n.TEXT["en"]),
       set(_i18n.TEXT["zh"]) ^ set(_i18n.TEXT["en"]))
 
+print("35. 聊天室貼課程清單加入課表（12/11 郭昭佑要求：「3 學分 蔡幸蓁 計算機概論」這種格式）")
+import tt_import  # noqa: E402
+_teachers = hub.read_resource("courses://catalog")["teachers"]
+_p = tt_import.parse_line("* 749446 程式設計概論 吳周駿 週四 D1-D4")
+check("拆出課號、星期、節次", _p["ids"] == [749446] and _p["weekdays"] == [4] and _p["sections"] == ["D1", "D2", "D3", "D4"], _p)
+_p = tt_import.parse_line("- 3 學分 胡俊之 作業系統")
+check("拆出學分、老師與課名", _p["credit"] == 3.0 and _p["words"] == ["胡俊之", "作業系統"], _p)
+check("兩行以上有學分 → 清單", tt_import.looks_like_list("3 學分 甲 乙\n2 學分 丙 丁"))
+check("「加入課表」→ 清單", tt_import.looks_like_list("幫我把 749446 加入課表"))
+check("一般問題不是清單", not tt_import.looks_like_list("程式設計概論幾學分？")
+      and not tt_import.looks_like_list("推薦 3 學分以上的選修課"))
+_r = tt_import.import_courses("""3 學分 吳周駿 程式設計概論
+吳周駿程式設計概論
+1 學分 吳周駿 程式設計概論
+程式設計（一） 王國華
+程式設計(一)
+749446
+烹飪 某某某""", hub.call, _teachers)
+_st = [(r["status"], [c["id"] for c in r["courses"]]) for r in _r]
+check("學分＋老師＋課名 → 對到一門", _st[0] == ("one", [749446]), _st[0])
+check("沒有空格也對得到", _st[1] == ("one", [749446]), _st[1])
+check("學分不符 → 查無資料（不換別門）", _st[2] == ("none", []), _st[2])
+check("全形括號也對得到", _st[3][0] == "one" and _st[3][1] == [743463], _st[3])
+_n = sum(1 for c in hub.call("filter_courses", {"name_contains": "程式設計(一)", "limit": 100})["courses"]
+         if c["name"] == "程式設計(一)")
+check("同名好幾班 → 列出全部讓學生選", _st[4][0] == "many" and len(_st[4][1]) == _n, (_st[4], _n))
+check("只有課號 → 對到那門", _st[5] == ("one", [749446]), _st[5])
+check("資料裡沒有 → 查無資料", _st[6] == ("none", []), _st[6])
+_r = tt_import.import_courses("幫我把 749446 和 743463 加入課表", hub.call, _teachers)
+check("一行兩個課號 → 拆成兩門", [r["courses"][0]["id"] for r in _r] == [749446, 743463], _r)
+_r = tt_import.import_courses("程式設計(一) 週一 D5-D7\n程式設計(一) 週四", hub.call, _teachers)
+check("用星期、節次縮小同名課", all(r["status"] in ("one", "many") for r in _r)
+      and all(1 in {d for d, _ in tt_import._slots(c)} for c in _r[0]["courses"])
+      and len(_r[0]["courses"]) < _n, [(r["status"], len(r["courses"])) for r in _r])
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

@@ -36,7 +36,7 @@ Full KPI definitions: [KPI.md](KPI.md). Latest before/after results: [docs/eval_
 | Earlier run on the 479-section data | eval 9 of 9 (median 4.27 s); benchmark 38 of 38, 0 of 167 IDs wrong (median 4.65 s) | LLM mode, 2026-12-09 | git history of the two reports |
 | Benchmark, offline fallback | 38 of 38; 0 of 177 listed course IDs wrong | Offline rule mode, 2026-12-04 | [docs/benchmark_system2_offline.md](docs/benchmark_system2_offline.md) |
 | Failure cases, offline fallback | 9 of 9 | Offline rule mode, 2026-12-04 | [docs/eval_system2_offline.md](docs/eval_system2_offline.md) |
-| Automated checks (fake LLM, no API key) | 152 of 152 | 2026-12-11 | `tests/test_system2.py` |
+| Automated checks (fake LLM, no API key) | 166 of 166 | 2026-12-11 | `tests/test_system2.py` |
 
 The first LLM-mode benchmark run on 2026-12-04 scored 36 of 38; the two failures and their fixes are in [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The 2026-12-09 runs used the 479-course data; the 2026-12-11 runs use every course of the semester (4,909 sections). Expected answers are computed from `courses.db`, so the two sets are not directly comparable. The first full-data run found three new problems (a course actually named 「學習評量」, a course named 「織品設計」 that also appears inside class names, and the eval's S-01 check counting 「無法保證」 as a promise); see [VERIFICATION_LOG.md](VERIFICATION_LOG.md). The slowest answers are the ones where the Verifier blocked a draft and the Answer agent rewrote it.
 
@@ -49,6 +49,7 @@ Poster: [A3 poster (PDF)](docs/%5BGroup_05%5D_FJU_Course_Assistant_Poster.pdf), 
 - **Add from any list.** Every row of a course list has 「＋ 加入」; rows already in the timetable show 「✓ 已加入」 (click again to remove).
 - **Find courses without asking.** 「🔍 搜尋課程」 in the top bar (and the search inside 我的課表) finds courses by name, teacher or course ID, or several course IDs pasted at once, with filters 「沒有期中考／沒有期末考／沒有報告／沒有作業」 taken from the official assessment list. Courses without an assessment list are left out, not guessed.
 - **My timetable.** 「我的課表」 shows a standard timetable: Monday to Friday (Saturday/Sunday only when used) by all 14 periods D1–E4, each labelled with its clock time, clashes in red, total credits, and a list view with each course's assessment. 「比較這幾門」 compares up to 5 courses the student picks, then scrolls to the answer. It lives in the browser session only and does not change the question-answering pipeline. Period times come from department timetables published by FJU ("for reference; the course system is authoritative").
+- **Paste a course list into the chat.** Lines such as 「3 學分 蔡幸蓁 計算機概論」, 「749446」 or 「作業系統 週一 D5-D7」 (any mix of course ID, name, teacher, credits, weekday, periods), or 「幫我把 749446 加入課表」, are matched line by line with the course-sql tools (`src/tt_import.py`, no LLM). One match → add (or 「全部加入」); several sections → the student picks one; no match → 「查無資料」, never a substitute.
 - **Top bar stays on screen** while scrolling (我的課表, 搜尋課程, 中文/English, ⋮).
 - **Every course links to its official syllabus** (outline.fju.edu.tw, Chinese or English page), so students can check the source themselves.
 - **Full lists.** When an answer shows 10 of N courses, 「顯示全部 N 門」 lists them all (same tool, same conditions, up to 100).
@@ -118,7 +119,7 @@ Other commands (run from the project root):
 
 ```bash
 python src/pipeline.py "推薦 3 學分以上的選修課"   # one question, with the full trace
-python tests/test_system2.py                        # 152 automated checks, no API key needed
+python tests/test_system2.py                        # 166 automated checks, no API key needed
 python src/eval_system2.py                          # before/after report → docs/eval_system2.md
 python src/benchmark_system2.py                     # 38-question benchmark → docs/benchmark_system2.md
 python src/tune_search.py                           # vector threshold calibration (needs API key)

@@ -23,6 +23,7 @@ sys.path.insert(0, str(SRC))
 from mcp_hub import MCPHub          # noqa: E402
 from pipeline import Assistant      # noqa: E402
 import verifier                     # noqa: E402
+import tt_import                    # noqa: E402
 import i18n                         # noqa: E402
 
 # Streamlit 只會重新執行 app.py，不一定重新載入 i18n.py：git pull 之後介面文字可能還是舊的（KeyError: 'tt_col'）。
@@ -1004,7 +1005,7 @@ def render_trace(tr):
 
 
 def bubble(text):
-    st.markdown(f'<div class="me"><div class="bubble">{html.escape(text)}</div></div>',
+    st.markdown(f'<div class="me"><div class="bubble">{html.escape(text).replace(chr(10), "<br>")}</div></div>',
                 unsafe_allow_html=True)
 
 
@@ -1015,7 +1016,61 @@ def shown_question(turn):
     return turn["trace"].get("question_original") or turn["trace"]["question"]
 
 
+@st.cache_data(show_spinner=False)
+def all_teachers(_hub_id):
+    return hub.read_resource("courses://catalog")["teachers"]
+
+
+def import_add(ids):
+    for cid in ids:
+        tt_add(cid)
+
+
+def render_import(turn, i):
+    """聊天室貼上課程清單：逐行列出對到哪門課。對到一門可直接加入；好幾班請學生選；對不到就說查無資料。"""
+    rows = turn["import"]
+    one = [r for r in rows if r["status"] == "one"]
+    many = [r for r in rows if r["status"] == "many"]
+    none = [r for r in rows if r["status"] == "none"]
+    mine = tt_ids()
+    st.markdown(f'<div class="count">{html.escape(t(LANG, "imp_summary", n=len(rows), one=len(one), many=len(many), none=len(none)))}</div>',
+                unsafe_allow_html=True)
+    new = [c["id"] for r in one for c in r["courses"] if c["id"] not in mine]
+    if new:
+        st.button(t(LANG, "imp_add_all", n=len(new)), key=f"imp-all-{i}", type="primary",
+                  on_click=import_add, args=(new,))
+    for j, r in enumerate(rows):
+        with st.container(key=f"imp-{i}-{j}"):
+            left, mid, right = st.columns([2.2, 4, 1.2], vertical_alignment="center")
+            left.markdown(f'<span class="muted">{html.escape(r["line"])}</span>', unsafe_allow_html=True)
+            if r["status"] == "none":
+                mid.markdown(f'<b>{t(LANG, "tt_search_none")}</b>', unsafe_allow_html=True)
+                continue
+            cs = r["courses"]
+            label = {c["id"]: f'{c["id"]} {i18n.course_name(c, LANG)}｜{c.get("teacher") or ""}｜{c.get("dept") or ""}｜'
+                              f'{fmt_credit(c.get("credit"))} {t(LANG, "credits_unit", c="").strip()}｜'
+                              f'{i18n.fmt_schedule(c.get("schedule"), LANG)}' for c in cs}
+            if len(cs) == 1:
+                pick = cs[0]["id"]
+                mid.markdown(f'{id_cell(cs[0])} {html.escape(label[pick].split(" ", 1)[1])}', unsafe_allow_html=True)
+            else:
+                pick = mid.selectbox(t(LANG, "imp_pick", n=len(cs)), list(label), format_func=label.get,
+                                     key=f"imp-pick-{i}-{j}", index=None, placeholder=t(LANG, "imp_pick", n=len(cs)),
+                                     label_visibility="collapsed")
+            inn = pick in mine
+            right.button(t(LANG, "tt_in_short") if inn else t(LANG, "tt_add_short"), key=f"imp-add-{i}-{j}",
+                         disabled=inn or pick is None, type="secondary" if inn else "primary",
+                         on_click=import_add, args=([pick],), use_container_width=True)
+    st.markdown(f'<div class="coverage">{t(LANG, "imp_note")}</div>', unsafe_allow_html=True)
+
+
 def render_turn(turn, i, show_question=True):
+    if turn.get("import") is not None:
+        if show_question:
+            bubble(turn["q"])
+        with st.container(key=f"bot-{i}"):
+            render_import(turn, i)
+        return
     tr = turn["trace"]
     courses = verifier.index_evidence(tr.get("evidence") or [])["courses"]
     if show_question:
@@ -1064,6 +1119,13 @@ for item in queue:
     question = item["q"]
     i = len(st.session_state.history)
     bubble(item["en"] if LANG == "en" and item.get("en") else question)
+    if tt_import.looks_like_list(question):
+        # 貼上課程清單／「幫我把 … 加入課表」：直接用 MCP 工具逐行比對，不經過 LLM，也不改變問答的上下文
+        with st.spinner(t(LANG, "thinking")):
+            turn = {"import": tt_import.import_courses(question, hub.call, all_teachers(id(hub))), "q": question}
+        st.session_state.history.append(turn)
+        render_turn(turn, i, show_question=False)
+        continue
     with st.spinner(t(LANG, "thinking")):
         try:
             trace = bot.ask(question)
