@@ -1,7 +1,7 @@
 # 專案進度總覽（PROJECT_STATUS）
 
 > 輔大課程大綱選課助理（FJU Course Assistant）｜第 5 組（Group_05）｜AI 語言模型整合應用期末專題
-> 最後更新：2026-12-09 23:30（台北時間）
+> 最後更新：2026-12-11 14:40（台北時間）
 > **人和 AI 都請先讀這份。** AI 每次做了什麼，詳細紀錄在 [WORKLOG.md](WORKLOG.md)。 完成一段工作後，請更新本檔的「目前狀態」「待辦」「更新紀錄」。給 AI 的工作規則在 [AGENTS.md](AGENTS.md)。
 
 ---
@@ -27,7 +27,8 @@
 | 項目 | 狀態 |
 |---|---|
 | System 2 程式 | ✅ 完成，持續加強中 |
-| 自動測試 | ✅ **126 項全過**（`tests/test_system2.py`，不需金鑰；12/09 promote 後重跑仍全過） |
+| 自動測試 | ✅ **143 項全過**（`tests/test_system2.py`，不需金鑰；12/11） |
+| 全校資料 LLM 實測（12/11） | eval 9/9（中位數 6.02 秒）；benchmark 37/38，201 個課號 0 錯（L2 少列一門已修；N10 因額度用完走離線）→ 待 12/12 08:00 後重跑確認 |
 | LLM 模式 eval | ✅ 9/9（12/09，479 門資料，中位數 4.27 秒，最慢 10.40 秒）→ `docs/eval_system2.md` |
 | LLM 模式 benchmark | ✅ 38/38，列出的 167 個課號 0 個錯，中位數 4.65 秒，最慢 14.99 秒，Verifier 攔下 10 份草稿（8 份只刪句子）（12/09，479 門資料）→ `docs/benchmark_system2.md` |
 | 向量門檻校正 | ✅ `tune_search.py` 12/09 跑過：相關／不相關兩組重疊（0.575 vs 0.623），維持關鍵字優先、`.env` 門檻 0.7 不改 |
@@ -48,6 +49,7 @@
 - **中英文介面**：右上角切換；網址加 `?lang=en` 直接開英文版。
 - **官方大綱連結**：每個課號都連到 outline.fju.edu.tw 那門課的大綱（中文版 `/1028`、英文版 `/1033`）。
 - **顯示全部**：「共 90 門，以下列出 10 門」時可展開完整清單（最多 100 門）。
+- **列表直接加入課表**：課程列表每一列都有「＋ 加入」；我的課表可以搜尋、一次貼好幾個課號。上方導覽列捲動時固定。
 - **深淺色背景**：⋮ 選單切換。⋮ 也有清除對話、重新整理、展示模式、關於。
 - **展示模式**：網址加 `?demo=1`，左側顯示系統狀態與示範題組按鈕（擺攤用）。
 
@@ -96,7 +98,7 @@ pip install -r requirements.txt
 cp .env.example .env                                    # 填 CF_ACCOUNT_ID、CF_API_TOKEN（向組長要）
 
 streamlit run src/app.py                 # 學生畫面；?demo=1 展示模式、?lang=en 英文
-python tests/test_system2.py             # 126 項，應為「通過 126，失敗 0」
+python tests/test_system2.py             # 143 項，應為「通過 143，失敗 0」
 python src/eval_system2.py               # 9 題對照 → docs/eval_system2.md（耗額度）
 python src/benchmark_system2.py          # 38 題 → docs/benchmark_system2.md（耗額度）
 ```
@@ -123,7 +125,7 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 3 | **Verification Log 人工覆核**：7 項要組員實際看過再勾，**AI 不可代勾** | 組員 | 12/13 前 |
 | 4 | 海報已用 479 門的 12/09 實測數字（標示「479-section data」），系統資料是全校版。組員確認這樣可以 | 全員 | 12/13 前 |
 | 5 | **更新簡報、講稿的數字**（海報、KPI、README 已改）：測試 85 → 126；benchmark 175 → 167 個課號 0 錯（12/9）；中位數 4.3 → 4.7 秒（4.65）；eval 日期 12/9；資料 479 → 4,909 門（全校）。檔案在之前的 Claude 對話裡，要先上傳才能改 | 郭昭佑＋Claude | 12/13 前 |
-| 6 | 用全校資料重跑 benchmark 和 eval（耗額度，標準答案會變；向量索引已建好） | 郭昭佑 | 12/18 前 |
+| 6 | 12/11 已用全校資料跑過（eval 9/9、benchmark 37/38，錯的已修）。**12/12 08:00 後再跑一次 benchmark 確認 38/38**，再更新 README／KPI／海報數字 | 郭昭佑＋Claude | 12/13 前 |
 | 7 | 每人練講稿到 1 分鐘內，照講稿最後的「當天檢查清單」準備 | 全員 | 12/18 |
 | 8 | 找 3–5 位同學試用，記下他們怎麼問、哪裡卡住（報告素材） | 全員 | 1/7 前 |
 
@@ -174,4 +176,5 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 12/05–06 | 郭昭佑＋Claude、petts9837-svg | 架構圖與海報、簡報、講稿、影片補新功能；Router 分辨追問與新問題、否定與複合時間條件；12/06 LLM 實測 eval 9/9、benchmark 38/38 |
 | 12/08 | 郭昭佑（未 commit） | `outline_contains` 核對課程內容說法、逐句修正、英文老師姓名、全校同步腳本與 479 門測試快照；126 項測試；開始下載全校大綱 |
 | 12/08 | 郭昭佑＋Claude | 新增本檔、`AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` |
+| 12/11 | 郭昭佑＋Claude | 修 F-04 多門課評量會猜（逐門補查＋Verifier 規則 8–10）、全校資料的課名誤判、清單少列；介面：導覽列固定、列表每列加入課表、課表搜尋與一次貼多個課號、比較後捲到結果；143 項測試；全校 eval 9/9、benchmark 37/38 |
 | 12/09 | 郭昭佑＋Claude | LLM 模式重跑 eval 9/9、benchmark 38/38、`tune_search.py`；全校大綱下載完成並 promote（4,909 門，舊檔已備份）；向量索引補建完成（4,909 門）；README、KPI、VERIFICATION_LOG、海報、架構圖改成新數字；介面收錄範圍文字改成全校 |

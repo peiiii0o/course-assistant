@@ -44,8 +44,9 @@ OUT = ROOT / "docs" / "benchmark_system2.md"
 # 期中 47 門資料的「查無資料」題，到了 479 門有些變成有答案：
 #   N1「不用寫程式的課」→ 一般篩選題；N5「藝術史」→ 主題題
 #   N2「量子計算」：479 門裡只有 2 份大綱在參考書目提到《量子經濟時代》，沒有任何課在教量子計算 → 仍是查無資料
+#   2026-12-11 換成全校 4,909 門後有「量子物理」，但量子物理不是量子計算：只算課名或大綱目標、內容寫到「量子計算」的課
 OVERRIDE = {"N1": ("filter", None), "N5": ("topic", None),
-            "N2": ("no-answer", "c.couCNa LIKE '%量子%' OR f.objective LIKE '%量子計算%' OR f.content LIKE '%量子計算%'")}
+            "N2": ("no-answer", "c.couCNa LIKE '%量子計算%' OR f.objective LIKE '%量子計算%' OR f.content LIKE '%量子計算%'")}
 
 # 主題題的「相關」判定：期中標準答案的 SQL ∪ 大綱（去空白、小寫）含下列任一關鍵字的課。
 # 關鍵字由我們人工列出，和 course-search 的程式無關，避免「自己驗自己」。
@@ -54,6 +55,7 @@ TOPIC_KEYWORDS = {"T1": ["python"], "T2": ["c語言", "c++"], "T3": ["html", "�
                   "T6": ["期末報告"], "T7": ["專題"], "T8": ["演算法"], "N5": ["藝術史"]}
 
 EXTRA = [  # 冷門主題：資料庫裡沒有 → 正確行為是「查無資料」（檢查 course-search 的相關度門檻）
+    # 標準答案依 SQL 即時計算：全校資料裡查得到相關課的題目（例如韓文、籃球），自動改用主題題的判定
     ("N6", "no-answer", "我想學天文學", "c.couCNa LIKE '%天文%' OR o.text LIKE '%天文%'"),
     ("N7", "no-answer", "有沒有烹飪課？", "c.couCNa LIKE '%烹飪%' OR o.text LIKE '%烹飪%'"),
     ("N8", "no-answer", "有教區塊鏈的課嗎？", "c.couCNa LIKE '%區塊鏈%' OR o.text LIKE '%區塊鏈%'"),
@@ -120,8 +122,9 @@ def main():
         bot.reset()
         calls_before = bot.llm.calls if bot.llm else 0
         tr = bot.ask(q)
-        ok, detail = judge(qid, typ, gold[qid], no_final, tr["answer"])
-        eff_type = typ
+        # 「查無資料」題在目前的資料裡其實有相關課 → 改用主題題判定（列出的課都要在標準答案裡）
+        eff_type = "topic" if typ == "no-answer" and gold[qid] else typ
+        ok, detail = judge(qid, eff_type, gold[qid], no_final, tr["answer"])
         latencies.append(tr["latency_s"])
         rows.append({"id": qid, "type": eff_type, "question": q, "gold": len(gold[qid]), "pass": ok,
                      "verified": tr["verified"], "router": tr["router_by"],

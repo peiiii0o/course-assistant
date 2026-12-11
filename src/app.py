@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
@@ -43,6 +44,17 @@ html, body, [class*="css"], .stMarkdown, input, textarea, button {{
 .stApp {{ background: #f4f5f8; }}
 [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {{ display: none; }}
 .st-key-lang_pick {{ margin-left: auto; }}
+div[data-testid="stLayoutWrapper"]:has(> .st-key-topnav) {{ position: sticky; top: 0; z-index: 990;
+  background: #f4f5f8; padding: 6px 0 4px; border-bottom: 1px solid #e3e6ec; }}
+.st-key-topnav [data-testid="stHorizontalBlock"] {{ align-items: center; }}
+div[class*="st-key-crow-"] {{ border-bottom: 1px solid #eef0f4; padding: 2px 0; }}
+div[class*="st-key-crow-"]:hover {{ background: #f7f9fc; }}
+div[class*="st-key-crow-"] p {{ margin: 0; font-size: .9rem; overflow-wrap: normal; word-break: normal; }}
+div[class*="st-key-crowh-"] p {{ margin: 0; font-size: .82rem; color: #6b7280; font-weight: 600; }}
+div[class*="st-key-crows-"] {{ background: #fff; border: 1px solid #e3e6ec; border-radius: 12px; padding: 6px 12px;
+  margin: 4px 0 12px; }}
+div[class*="st-key-tta-"] button {{ padding: 2px 4px; min-height: 0; font-size: .8rem; white-space: nowrap; }}
+div[class*="st-key-tta-"] button p {{ white-space: nowrap; font-size: .8rem; }}
 [data-testid="stPopover"] button {{ border: none; background: transparent; font-size: 1.2rem; padding: 0 8px; }}
 [data-testid="stPopover"] button svg {{ display: none; }}
 .menu-link {{ display: block; text-align: center; padding: 6px 0; color: #1b2a4a !important;
@@ -282,13 +294,18 @@ table.ct.cmp td:nth-child(2) { color: #e5e7eb !important; }
 [data-testid="stExpander"] summary, [data-testid="stExpander"] p, [data-testid="stExpander"] li { color: #c7cfdf !important; }
 a { color: #93b4f0 !important; }
 div[role="dialog"] { background: #172036 !important; color: #e5e7eb !important; }
+div[data-testid="stLayoutWrapper"]:has(> .st-key-topnav) { background: #0f1525 !important; border-color: #2a3654 !important; }
+div[class*="st-key-crows-"] { background: #172036 !important; border-color: #2a3654 !important; }
+div[class*="st-key-crow-"] { border-color: #26314b !important; }
+div[class*="st-key-crow-"]:hover { background: #1b2640 !important; }
 table.ct.tt tbody th { background: #1d2842 !important; }
 table.ct.tt td { color: #111827 !important; }
 [data-baseweb="select"] > div { background: #172036 !important; color: #e5e7eb !important; border-color: #2f3b5a !important; }
 </style>""", unsafe_allow_html=True)
 
 # ---------- 頁首 ----------
-_, tt_col, lang_col, menu_col = st.columns([9, 3, 3, 1], vertical_alignment="center")
+_topnav = st.container(key="topnav")       # 往下捲動時固定在畫面上方（CSS 見 .st-key-topnav）
+_, tt_col, lang_col, menu_col = _topnav.columns([9, 3, 3, 1], vertical_alignment="center")
 if "lang_pick" in st.session_state and st.session_state.lang_pick is None:  # 再點一次已選的選項會取消選取
     st.session_state.lang_pick = "English" if LANG == "en" else "中文"
 with lang_col:
@@ -298,6 +315,10 @@ with lang_col:
     new_lang = "en" if picked == "English" else "zh" if picked == "中文" else LANG
     if new_lang != LANG:
         st.session_state.lang = new_lang
+        if new_lang == "en":                 # 網址跟著改：重新整理後還是同一個語言
+            st.query_params["lang"] = "en"
+        elif "lang" in st.query_params:
+            del st.query_params["lang"]
         st.rerun()
 # 自己的 ⋮ 選單：Streamlit 內建選單的文字固定是英文，不能跟著切換，所以隱藏它、改用這個
 with menu_col.popover("⋮", use_container_width=False):
@@ -421,9 +442,47 @@ def course_rows(rows):
     ])) for c in rows], cols
 
 
-def course_table(rows):
-    data, cols = course_rows(rows)
-    html_table(data, cols, right=(cols[3],), wrap=(cols[1],))
+def tt_toggle(cid):
+    """列表上的加入／移除課表（按鈕的 on_click：先改課表再重畫，右上角的數字會同步更新）。"""
+    ids = tt_ids()
+    if cid in ids:
+        ids.remove(cid)
+        st.toast(t(LANG, "removed_tt", name=i18n.course_name(tt_course(cid), LANG)))
+    else:
+        tt_add(cid)
+
+
+ROW_W = [0.95, 2.5, 1.0, 0.55, 0.85, 1.25, 1.65, 1.2]
+
+
+def course_table(rows, key=None):
+    """課程列表。給 key 時每一列最後有「＋ 課表」按鈕，可以直接加入或移除；沒給 key 時畫成一般表格。"""
+    if key is None:
+        data, cols = course_rows(rows)
+        html_table(data, cols, right=(cols[3],), wrap=(cols[1],))
+        return
+    cols = t(LANG, "cols") + [t(LANG, "tt_col")]
+    with st.container(key=f"crows-{key}"):
+        with st.container(key=f"crowh-{key}"):
+            for col, name in zip(st.columns(ROW_W, vertical_alignment="center"), cols):
+                col.markdown(html.escape(name))
+        mine = tt_ids()
+        for c in rows:
+            with st.container(key=f"crow-{key}-{c['id']}"):
+                cells = st.columns(ROW_W, vertical_alignment="center")
+                vals = [str(id_cell(c)), str(name_cell(c)) if LANG == "en" else
+                        f"<b>{html.escape(c.get('name') or '')}</b>",
+                        html.escape(c.get("teacher") or "—"), fmt_credit(c.get("credit")),
+                        html.escape(i18n.course_type(c.get("type"), LANG) or "—"), html.escape(c.get("dept") or "—"),
+                        html.escape(i18n.fmt_schedule(c.get("schedule"), LANG))]
+                for cell, v in zip(cells, vals):
+                    cell.markdown(v, unsafe_allow_html=True)
+                inn = c["id"] in mine
+                with cells[-1].container(key=f"tta-{key}-{c['id']}"):
+                    st.button(t(LANG, "tt_in_short") if inn else t(LANG, "tt_add_short"),
+                              key=f"ttb-{key}-{c['id']}", on_click=tt_toggle, args=(c["id"],),
+                              type="secondary" if inn else "primary", use_container_width=True,
+                              help=t(LANG, "tt_in_help") if inn else t(LANG, "tt_add_help"))
 
 
 def name_cell(c):
@@ -535,7 +594,64 @@ def add_controls(rows, k):
         st.rerun()
 
 
+def tt_reopen():
+    """課表有變動：整頁重畫（右上角的門數才會更新），並把課表視窗再打開，讓學生可以繼續操作。"""
+    st.session_state.tt_open = True
+    st.rerun()
+
+
+def tt_search(q):
+    """課表裡的搜尋：課號、課名或老師（不經過問答流程，直接查 course-sql）。"""
+    q = q.strip()
+    if not q:
+        return []
+    if q.isdigit():
+        r = hub.call("get_course", {"course_id": int(q)})
+        return [r] if r.get("found") else []
+    rows = {}
+    for args in ({"name_contains": q}, {"teacher": q}):
+        r = hub.call("filter_courses", {**args, "limit": 30})
+        for c in r.get("courses") or []:
+            rows.setdefault(c["id"], c)
+    return list(rows.values())[:30]
+
+
+def tt_search_box():
+    """不用先問問題，也能直接搜尋並把課加進課表。"""
+    q = st.text_input(t(LANG, "tt_search"), placeholder=t(LANG, "tt_search_ph"), key="tt-q")
+    if not q.strip():
+        return
+    many = list(dict.fromkeys(int(x) for x in re.findall(r"(?<!\d)\d{6}(?!\d)", q)))
+    if len(many) >= 2:                         # 一次貼好幾個課號：全部加入
+        found = [c for c in (hub.call("get_course", {"course_id": i}) for i in many) if c.get("found")]
+        missing = [i for i in many if i not in {c["id"] for c in found}]
+        st.markdown(f'<div class="muted">{t(LANG, "tt_bulk_found", n=len(found))}'
+                    + (t(LANG, "tt_bulk_missing", ids="、".join(map(str, missing))) if missing else "")
+                    + "</div>", unsafe_allow_html=True)
+        new = [c["id"] for c in found if c["id"] not in tt_ids()]
+        if new and st.button(t(LANG, "tt_bulk_add", n=len(new)), key="tt-bulk-add", type="primary"):
+            for i in new:
+                tt_add(i)
+            tt_reopen()
+        return
+    rows = tt_search(q)
+    if not rows:
+        st.markdown(f'<div class="muted">{t(LANG, "tt_search_none")}</div>', unsafe_allow_html=True)
+        return
+    labels = {c["id"]: f'{c["id"]}  {i18n.course_name(c, LANG)}｜{c.get("teacher") or ""}｜'
+                       f'{i18n.fmt_schedule(c.get("schedule"), LANG)}' for c in rows}
+    left, right = st.columns([4, 1], vertical_alignment="bottom")
+    pick = left.selectbox(t(LANG, "pick_tt"), list(labels), format_func=labels.get, key="tt-search-pick",
+                          label_visibility="collapsed")
+    in_tt = pick in tt_ids()
+    if right.button(t(LANG, "in_tt") if in_tt else t(LANG, "add_tt"), key="tt-search-add", disabled=in_tt,
+                    use_container_width=True):
+        tt_add(pick)
+        tt_reopen()                    # 留在課表視窗裡，可以繼續加
+
+
 def show_timetable():
+    tt_search_box()
     ids = tt_ids()
     if not ids:
         st.markdown(f'<div class="muted">{t(LANG, "tt_empty")}</div>', unsafe_allow_html=True)
@@ -588,14 +704,15 @@ def show_timetable():
                    f'{html.escape(i18n.fmt_schedule(c.get("schedule"), LANG))}</span>', unsafe_allow_html=True)
         if b.button(t(LANG, "tt_remove"), key=f"tt-rm-{c['id']}", use_container_width=True):
             ids.remove(c["id"])
-            st.rerun()
+            tt_reopen()
     x, y = st.columns(2)
     if len(ids) >= 2 and x.button(t(LANG, "tt_compare"), key="tt-compare", use_container_width=True, type="primary"):
         st.session_state.pending = [{"q": "比較 " + " 和 ".join(str(i) for i in ids[:5])}]
+        st.session_state.scroll_to_new = True       # 回答出來後自動捲到那裡
         st.rerun()
     if y.button(t(LANG, "tt_clear"), key="tt-clear", use_container_width=True):
         ids.clear()
-        st.rerun()
+        tt_reopen()
     st.markdown(f'<div class="coverage">{t(LANG, "tt_note")}</div>', unsafe_allow_html=True)
 
 
@@ -629,12 +746,13 @@ def render_result(tr, courses, k=0):
     elif summary:
         st.markdown(f'<div class="count">{html.escape(summary).replace(chr(10), "<br>")}</div>',
                     unsafe_allow_html=True)
+    in_rows = tr["verified"] and len(shown) > 1          # 列表每一列都有加入按鈕
     if len(shown) == 1 and shown[0].get("found"):
         render_detail(shown[0], tr["question"])
     elif shown:
-        course_table(shown)
-        render_show_all(tr, len(shown))
-    if tr["verified"]:
+        course_table(shown, key=k if in_rows else None)
+        render_show_all(tr, len(shown), k if in_rows else None)
+    if tr["verified"] and not in_rows:
         add_controls(shown or [c for c in (cmp or {}).get("courses") or []]
                      + [o for a in (cmp or {}).get("ambiguous") or [] for o in a.get("options") or []], k)
     if tr.get("llm_error"):
@@ -651,14 +769,14 @@ def coverage_note():
 SHOW_ALL_TOOLS = {"filter_courses", "check_assessment", "list_sections"}
 
 
-def render_show_all(tr, n_shown):
+def render_show_all(tr, n_shown, k=None):
     """回答只列出前 10 門時，可以展開看完整清單（同一個 MCP 工具、同樣的條件，只是放寬筆數上限）。"""
     ev = next((e for e in tr.get("evidence") or [] if e["tool"] in SHOW_ALL_TOOLS and not e["result"].get("error")),
               None)
     if not ev or (ev["result"].get("count") or 0) <= n_shown:
         return
     n = ev["result"]["count"]
-    k = min(n, 100)
+    k_row, k = k, min(n, 100)
     label = t(LANG, "show_all", n=n) if n <= 100 else t(LANG, "show_first", k=k, n=n)
     with st.expander(label):
         key = json.dumps([ev["tool"], ev["args"]], ensure_ascii=False, sort_keys=True)
@@ -666,7 +784,7 @@ def render_show_all(tr, n_shown):
         if key not in cache:
             res = hub.call(ev["tool"], {**ev["args"], "limit": k} if ev["tool"] != "list_sections" else ev["args"])
             cache[key] = res.get("courses") or res.get("sections") or []
-        course_table(cache[key][:k])
+        course_table(cache[key][:k], key=None if k_row is None else f"all{k_row}")
 
 
 def _when(slots):
@@ -849,3 +967,17 @@ for item in queue:
                 turn["system1"] = t(LANG, "s1_failed", e=e)
     st.session_state.history.append(turn)
     render_turn(turn, i, show_question=False)
+    if st.session_state.pop("scroll_to_new", False):
+        # 從「我的課表」按「比較這幾門」：視窗關掉後，捲到聊天裡的比較結果
+        components.html(
+            f"""<script>
+            // 等聊天區自己捲到底之後再捲回比較結果的開頭（留出上方固定導覽列的高度）
+            setTimeout(() => {{
+              const doc = window.parent.document;
+              const el = doc.querySelector('.st-key-bot-{i}');
+              const q = el && el.previousElementSibling;
+              const target = (q && q.querySelector('.me')) ? q : el;
+              if (target) {{ target.style.scrollMarginTop = '80px';
+                             target.scrollIntoView({{behavior: 'smooth', block: 'start'}}); }}
+            }}, 700);
+            </script>""", height=0)

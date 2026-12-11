@@ -513,6 +513,66 @@ a = Assistant(hub=hub, llm=None, log=False)
 tr = a.ask("Which courses does Jing-Tean Sheu teach?")
 check("完整流程：列出許經典的課", "許經典" in tr["answer"] and tr["verified"], tr["answer"][:60])
 
+print("32. 問評量、對到好幾門課：逐門補查，不能猜（2026-12-11 全校資料實測：「可能會有期中考」）")
+# 測試快照裡彭正浩有 2 門課：數理經濟學（743744）有期中考 30%，產業經濟學（一）（743752）沒有
+fc = FakeCloudflare([tc("filter_courses", teacher="彭正浩"),
+                     js("彭正浩老師的課程評量方式未在資料中明確提及，但根據課程設定，可能會有期中考。", [743744, 743752]),
+                     js("數理經濟學有期中考，佔 30%；產業經濟學（一）沒有期中考。", [743744, 743752])])
+tr = run(fc, "彭正浩老師的課有期中考嗎？")
+got = [e["args"].get("course_id") for e in tr["evidence"] if e["tool"] == "get_course"]
+check("逐門補查 get_course", sorted(got) == [743744, 743752], got)
+p0 = tr["attempts"][0]["verdict"]["problems"]
+check("攔下推測說法", any("推測說法" in p for p in p0), p0)
+check("攔下「資料沒提到評量」", any("其實有評量清單" in p for p in p0), p0)
+check("最後回答逐門說明、沒有猜", tr["verified"] and "可能" not in tr["answer"]
+      and "期中考 30%" in tr["answer"] and "口頭報告" in tr["answer"], tr["answer"][:160])
+ev2 = [{"tool": "get_course", "args": {"course_id": i}, "result": hub.call("get_course", {"course_id": i})}
+       for i in (743744, 743752)]
+v = verifier.verify("產業經濟學（一）有期中考。", ev2, catalog, "彭正浩老師的課有期中考嗎？")
+check("用課名說錯評量 → 攔下", not v["ok"] and any("產業經濟學（一）" in p and "沒有「期中考」" in p for p in v["problems"]), v)
+v = verifier.verify("數理經濟學有期中考，佔 30%；產業經濟學（一）沒有期中考。", ev2, catalog, "彭正浩老師的課有期中考嗎？")
+check("逐門說對 → 通過", v["ok"], v)
+v = verifier.verify("數理經濟學通常會有期末考。", ev2, catalog, "")
+check("「通常會」也算推測", not v["ok"] and any("推測" in p for p in v["problems"]), v)
+# 全校資料裡真的有一門課叫「學習評量」：系統產生的「評量（官方學習評量清單）」不能被當成提到那門課
+full_cat = {**catalog, "course_names": list(catalog["course_names"]) + ["學習評量", "個案研究"]}
+safe = __import__("answer_agent").compose_safe("彭正浩老師的課有期中考嗎？", ev2)
+v = verifier.verify(safe, ev2, full_cat, "彭正浩老師的課有期中考嗎？")
+check("資料行的「學習評量清單」不算課名", v["ok"], v)
+v = verifier.verify("數理經濟學有期中考，依官方學習評量清單判斷。\n" + safe, ev2, full_cat, "")
+check("摘要引用「學習評量清單」也不算課名", v["ok"], v)
+v = verifier.verify("可以改修學習評量這門課。\n" + safe, ev2, full_cat, "")
+check("真的提到「學習評量」這門課 → 仍攔下", not v["ok"], v)
+# 程式設計概論有 9 班（超過逐門補查的上限）：沒查評量，就不能說評量「查無資料」
+fc = FakeCloudflare([tc("list_sections", name="程式設計概論"),
+                     js("程式設計概論的評分方式查無資料。", [])])
+tr = run(fc, "程式設計概論的評分方式是什麼？")
+p0 = tr["attempts"][0]["verdict"]["problems"]
+check("沒查評量卻說查無資料 → 攔下", any("不能說評量「查無資料」" in p for p in p0), p0)
+check("最後回答不說評量查無資料", tr["verified"] and "評分方式查無資料" not in tr["answer"]
+      and "749446" in tr["answer"], tr["answer"][:120])
+# 全校資料裡有一門課叫「織品設計」，開課班級也叫「織品設計二」：資料產生的班級欄位不算提到那門課（12/11 benchmark L2、F8）
+_c = dict(hub.call("get_course", {"course_id": 743744}), dept="織品設計二")
+v = verifier.verify(__import__("answer_agent").compose_safe("", [{"tool": "get_course", "args": {}, "result": _c}]),
+                    [{"tool": "get_course", "args": {}, "result": _c}],
+                    {**catalog, "course_names": list(catalog["course_names"]) + ["織品設計"]}, "")
+check("班級名稱含課名不算編造", v["ok"], v)
+a = Assistant(hub=hub, llm=None, log=False)
+tr = a.ask("彭正浩老師的課有期中考嗎？")
+check("離線模式：兩門課的評量都列出", tr["verified"] and tr["answer"].count("評量（官方學習評量清單）") == 2, tr["answer"][:200])
+
+print("33. 課程不超過 10 門時全部列出（12/11 全校 benchmark L2：LLM 漏挑同名課的另一班）")
+_aa = __import__("answer_agent")
+_rows = [{"id": 900001 + i, "name": "甲課" if i < 2 else f"乙課{i}", "teacher": "某老師", "credit": 3,
+          "type": "必修", "dept": "某系", "schedule": []} for i in range(4)]
+_ev = [{"tool": "filter_courses", "args": {"teacher": "某老師"}, "result": {"count": 4, "courses": _rows}}]
+_out = _aa.compose("某老師有甲課、乙課2、乙課3。", [900001, 900003, 900004], _ev)
+check("4 門全部列出，沒有「另有 1 門未列出」", all(f"[{r['id']}]" in _out for r in _rows) and "未列出" not in _out, _out)
+check("LLM 挑的課排在前面", _out.index("[900001]") < _out.index("[900002]") and _out.index("[900004]") < _out.index("[900002]"), _out)
+_many = [dict(_rows[0], id=910000 + i) for i in range(15)]
+_out = _aa.compose("", [910003], [{"tool": "filter_courses", "args": {}, "result": {"count": 15, "courses": _many}}])
+check("超過 10 門時仍只列 LLM 挑的課", "[910003]" in _out and "另有 14 門未列出" in _out, _out)
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

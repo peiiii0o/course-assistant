@@ -26,6 +26,8 @@ ANSWER_PROMPT = """你是輔仁大學選課助理的 Answer agent。只能根據
 4. 只使用工具資料裡的事實，不要加入補考、推薦理由等工具沒有的資訊；課名、老師照抄，不要改字。
 5. 若工具資料有 basis 欄位，summary 最後一句照實說明判斷依據。
 6. 單一課程（found=true）：直接回答使用者問的事（例如評量、上課時間），數字照抄資料。
+6b. 好幾門課都有評量資料時：逐門用課名說明（例如「程式設計概論有期中考，佔 30%；大學入門沒有」），數字照抄；
+   某門課的評量清單是空的，就說那門「評量：查無資料」。絕對不要推測（不要寫「可能」「應該」「通常」「根據課程設定」）。
 7. show_ids 最多 {max_list} 個，挑最符合問題的課號；單一課程時放那一門的課號。
 8. 寫給學生看：不要提到工具名稱、欄位名稱或 JSON（例如 filter_courses、schedules、credits 欄位）。
 {feedback}
@@ -175,6 +177,9 @@ def compose(summary, ids, evidence):
         return summary + "\n" + body
     rows = _rows_of(evidence)
     shown = [rows[i] for i in ids if i in rows][:MAX_LIST] or list(rows.values())[:MAX_LIST]
+    if len(rows) <= MAX_LIST:
+        # 全部放得下就全部列出：LLM 挑的 show_ids 只決定順序（實測：LLM 漏挑同名課的另一班，清單少一門）
+        shown = shown + [c for i, c in rows.items() if c not in shown]
     counts = [ev["result"].get("count") for ev in evidence if ev["result"].get("count")]
     # 總數由工具的 count 產生，不讓 LLM 自己算（實測最常被 Verifier 攔下的就是總數寫錯）
     if counts and not re.search(r"共\s*\d+\s*(?:門|個班|班|堂)", summary):

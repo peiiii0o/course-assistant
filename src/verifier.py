@@ -10,6 +10,8 @@ Answer agent 寫出草稿後，Verifier 拿草稿逐句對照 MCP 工具「實�
     5. 總數        「共 N 門」必須等於工具回傳的 count；搜尋結果不是完整清單，不能寫總數
     6. 評量        「沒有期末考」「有期中考」「期中考 30%」必須與官方評量清單一致
     7. 以偏概全    「所有課都不用考試」這類全稱說法必須有資料支持（常見的提示注入手法）
+    8. 推測        「可能會有期中考」「根據課程設定」這類猜測一律不通過
+    9. 資料其實有  說「資料沒提到評量」，但工具資料其實有評量清單
 
 任何一條不符合就不通過，problems 會列出每一個問題，交給 Answer agent 修正或改用安全回答。
 """
@@ -165,7 +167,17 @@ def verify(answer, evidence, catalog=None, question="", content=None):
     # 3 個字以內的課名（例如「英文」「體育」「國文」）常是一般用語：全校資料裡很多，
     # 「以英文授課」不該被當成提到「英文」這門課。這類短名稱只在用「」引用時檢查（見 3b）。
     long_names = [n for n in catalog["course_names"] if len(n) >= 4]
-    for n in sorted(_names_in(text, long_names) - ev_names - allowed_extra):
+    # 全校資料裡有課就叫「學習評量」「個案研究」「自主學習」：系統產生的「評量（官方學習評量清單）」這類資料行、
+    # 以及評量項目／教學方法的名稱，不算提到那門課（2026-12-11 實測：每個有評量的回答都被誤判成編造）
+    name_text = "\n".join(l for l in text.splitlines() if not l.strip().startswith(DATA_LINE[1:]))
+    name_text = re.sub(r"[『「]?學習評量[』」]?清單", "", name_text)
+    ev_methods = {a.get("item") for c in courses.values() for a in c.get("assessment") or []} | \
+                 {m for c in courses.values() for m in c.get("teaching_methods") or []}
+    # 開課班級（系所）名稱裡常含課名，例如「織品設計二」裡有「織品設計」這門課：出現在工具資料的系所名稱裡的不算
+    ev_depts = [(c.get("dept") or "") for c in courses.values()]
+    for n in sorted(_names_in(name_text, long_names) - ev_names - allowed_extra - ev_methods):
+        if any(n in d for d in ev_depts):
+            continue
         problems.append(f"回答提到「{n}」，但工具結果中沒有這門課（疑似編造）")
     for t in sorted(_names_in(text, catalog["teachers"]) - ev_teachers - allowed_extra):
         problems.append(f"回答提到老師「{t}」，但工具結果中沒有這位老師的課")
@@ -200,6 +212,40 @@ def verify(answer, evidence, catalog=None, question="", content=None):
         only = next(iter(courses.values()))
         _check_assessment_claims(text, [only], problems)
         _check_weekdays(text, only, problems)
+    else:
+        # 好幾門課（例如一位老師的 5 門課）：摘要裡用課名說的評量，要和那一門課的評量清單一致
+        for clause in _summary_clauses(text):
+            named = _names_in(clause, ev_names)
+            cands = [c for c in courses.values() if (c.get("name") or "").strip() in named]
+            _check_assessment_claims(clause, cands, problems)
+
+    # 8. 推測：資料沒有寫的事不能用「可能會有」「根據課程設定」補上（2026-12-11 實測：F-04 回答「可能會有期中考」）
+    for clause in _summary_clauses(text):
+        m = SPECULATE.search(clause)
+        if m:
+            problems.append(f"回答含推測說法「{m.group(0)}」，課程資料沒有這樣寫（不能猜）")
+
+    # 10. 「評分方式查無資料」：只有真的查過那門課的評量清單（get_course）才能這樣說；
+    #     沒查（例如同名 9 個班，沒有逐班補查）就不能說資料裡沒有
+    for clause in _summary_clauses(text):
+        if NO_DATA not in clause or not re.search(r"評量|評分|成績|考|報告|作業", clause):
+            continue
+        named = _names_in(clause, ev_names)
+        cands = [c for c in courses.values() if not named or (c.get("name") or "").strip() in named]
+        if any("assessment" not in c for c in cands):
+            problems.append("沒有查這些課的評量清單，不能說評量「查無資料」；請學生指定是哪一門課")
+            break
+
+    # 9. 說「資料沒提到評量」，但工具資料其實有這些課的評量清單
+    for clause in _summary_clauses(text):
+        if not (NOT_MENTIONED.search(clause) and re.search(r"評量|評分|考|報告|作業", clause)):
+            continue
+        named = _names_in(clause, ev_names)
+        cands = [c for c in courses.values() if "assessment" in c
+                 and (not named or (c.get("name") or "").strip() in named)]
+        if cands and (all(c["assessment"] for c in cands) if not named else any(c["assessment"] for c in cands)):
+            problems.append("回答說資料沒有提到評量，但工具資料其實有評量清單：" + "；".join(
+                f"{c['name']}（{c['id']}）" for c in cands if c["assessment"]))
 
     # 5. 總數
     for m in re.finditer(r"共\s*(\d+)\s*(?:門|個班|堂|筆|班)", text):
@@ -258,6 +304,21 @@ def _check_weekdays(text, course, problems):
         names = "、".join(f"星期{'一二三四五六日'[d - 1]}" for d in sorted(real))
         problems.append(f"{course['name']}（{course['id']}）在{names}上課，回答卻提到"
                         + "、".join(f"星期{'一二三四五六日'[d - 1]}" for d in sorted(wrong)))
+
+
+SPECULATE = re.compile(r"可能會?有|可能需要|應該會?有|也許|或許|大概會?|推測|猜測|通常會|一般來說|根據課程(?:設定|性質|名稱)|理論上")
+NOT_MENTIONED = re.compile(r"(?:未|沒有|並未|無)(?:在資料中|在資料裡|於資料中)?(?:明確)?(?:提及|提到|說明|列出|記載|寫明)")
+DATA_LINE = ("- [", "評量", "上課地點", "（判斷依據", "學分分布", "以下是與問題最相關")
+
+
+def _summary_clauses(text):
+    """回答中由 LLM 寫的摘要部分，切成子句（系統依資料產生的課程行、評量行不用檢查）。"""
+    out = []
+    for line in text.splitlines():
+        if line.strip().startswith(DATA_LINE):
+            continue
+        out += [c.strip() for c in re.split(r"[。！？!?；;，,]", line) if c.strip()]
+    return out
 
 
 def _check_assessment_claims(text, cands, problems):

@@ -32,6 +32,8 @@ CONTEXT_TTL_S = 30 * 60   # 對話狀態保留 30 分鐘
 NEED_COURSE = "請告訴我你問的是哪一門課（課名、老師或課號），我再幫你查。"
 UNSUPPORTED = "目前沒辦法排除「{x}」這個條件；請改說你想要的條件（例如「只要選修」），我再幫你查。"
 DETAIL_WORDS = ["考", "評分", "評量", "成績", "時間", "星期幾", "幾點", "教室", "上課", "報告", "作業"]
+ASSESS_WORDS = ["考", "評分", "評量", "成績", "報告", "作業"]
+MAX_DETAIL = 6   # 問評量、對到好幾門課時，最多逐門補查幾門（太多會讓 prompt 太長）
 
 
 class GuardedLLM:
@@ -192,6 +194,16 @@ class Assistant:
                 evidence.append({"tool": "get_course", "args": args, "result": res})
                 step("tool", server="course-sql", tool="get_course", args=args, summary=_summary(res),
                      note="只找到一門課，自動補查完整資訊")
+        # 問評量、卻對到好幾門課（例如一位老師開 5 門）→ 逐門補查評量，不讓 Answer agent 只看課程清單去猜
+        # （2026-12-11 實測：全校資料裡吳周駿有 5 門課，回答寫「可能會有期中考」）
+        elif (not comparing and 2 <= len(found) <= MAX_DETAIL and any(w in question for w in ASSESS_WORDS)
+              and not any(ev["tool"] in ("get_course", "check_assessment") for ev in evidence)):
+            for cid in list(found):
+                args = {"course_id": cid}
+                res = self.hub.call("get_course", args)
+                evidence.append({"tool": "get_course", "args": args, "result": res})
+                step("tool", server="course-sql", tool="get_course", args=args, summary=_summary(res),
+                     note=f"問評量、對到 {len(found)} 門課，逐門補查評量")
 
         # 3. Answer agent → 4. Verifier（最多重寫一次）
         attempts = []
