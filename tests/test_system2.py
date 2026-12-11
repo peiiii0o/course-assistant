@@ -573,6 +573,17 @@ _many = [dict(_rows[0], id=910000 + i) for i in range(15)]
 _out = _aa.compose("", [910003], [{"tool": "filter_courses", "args": {}, "result": {"count": 15, "courses": _many}}])
 check("超過 10 門時仍只列 LLM 挑的課", "[910003]" in _out and "另有 14 門未列出" in _out, _out)
 
+print("34. 介面文字：中英兩邊都有、找不到的 key 不會讓頁面當掉（12/11 Windows 上 KeyError: 'tt_col'）")
+import i18n as _i18n  # noqa: E402
+for _k in ("tt_col", "tt_add_short", "tt_in_short", "tt_pick_cmp", "tt_bulk_add", "removed_tt"):
+    check(f"{_k} 中英都有", _k in _i18n.TEXT["zh"] and _k in _i18n.TEXT["en"])
+check("缺 key 不丟例外", _i18n.t("en", "no_such_key_xyz") == "no_such_key_xyz")
+_saved = _i18n.TEXT["en"].pop("tt_col")
+check("英文缺 key 時用中文", _i18n.t("en", "tt_col") == "課表")
+_i18n.TEXT["en"]["tt_col"] = _saved
+check("中英 key 一致", set(_i18n.TEXT["zh"]) == set(_i18n.TEXT["en"]),
+      set(_i18n.TEXT["zh"]) ^ set(_i18n.TEXT["en"]))
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

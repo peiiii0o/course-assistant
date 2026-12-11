@@ -27,7 +27,7 @@
 | 項目 | 狀態 |
 |---|---|
 | System 2 程式 | ✅ 完成，持續加強中 |
-| 自動測試 | ✅ **143 項全過**（`tests/test_system2.py`，不需金鑰；12/11） |
+| 自動測試 | ✅ **152 項全過**（`tests/test_system2.py`，不需金鑰；12/11） |
 | 全校資料 LLM 實測（12/11） | eval 9/9（中位數 6.02 秒）；benchmark 37/38，201 個課號 0 錯（L2 少列一門已修；N10 因額度用完走離線）→ 待 12/12 08:00 後重跑確認 |
 | LLM 模式 eval | ✅ 9/9（12/09，479 門資料，中位數 4.27 秒，最慢 10.40 秒）→ `docs/eval_system2.md` |
 | LLM 模式 benchmark | ✅ 38/38，列出的 167 個課號 0 個錯，中位數 4.65 秒，最慢 14.99 秒，Verifier 攔下 10 份草稿（8 份只刪句子）（12/09，479 門資料）→ `docs/benchmark_system2.md` |
@@ -98,7 +98,7 @@ pip install -r requirements.txt
 cp .env.example .env                                    # 填 CF_ACCOUNT_ID、CF_API_TOKEN（向組長要）
 
 streamlit run src/app.py                 # 學生畫面；?demo=1 展示模式、?lang=en 英文
-python tests/test_system2.py             # 143 項，應為「通過 143，失敗 0」
+python tests/test_system2.py             # 152 項，應為「通過 152，失敗 0」
 python src/eval_system2.py               # 9 題對照 → docs/eval_system2.md（耗額度）
 python src/benchmark_system2.py          # 38 題 → docs/benchmark_system2.md（耗額度）
 ```
@@ -176,5 +176,5 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 12/05–06 | 郭昭佑＋Claude、petts9837-svg | 架構圖與海報、簡報、講稿、影片補新功能；Router 分辨追問與新問題、否定與複合時間條件；12/06 LLM 實測 eval 9/9、benchmark 38/38 |
 | 12/08 | 郭昭佑（未 commit） | `outline_contains` 核對課程內容說法、逐句修正、英文老師姓名、全校同步腳本與 479 門測試快照；126 項測試；開始下載全校大綱 |
 | 12/08 | 郭昭佑＋Claude | 新增本檔、`AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` |
-| 12/11 | 郭昭佑＋Claude | 修 F-04 多門課評量會猜（逐門補查＋Verifier 規則 8–10）、全校資料的課名誤判、清單少列；介面：導覽列固定、列表每列加入課表、課表搜尋與一次貼多個課號、比較後捲到結果；143 項測試；全校 eval 9/9、benchmark 37/38 |
+| 12/11 | 郭昭佑＋Claude | 修 F-04 多門課評量會猜（逐門補查＋Verifier 規則 8–10）、全校資料的課名誤判、清單少列；介面：導覽列固定、列表每列加入課表、課表搜尋與一次貼多個課號、比較後捲到結果、自選要比較的課（最多 5 門）；修 git pull 後介面文字 KeyError；152 項測試；全校 eval 9/9、benchmark 37/38 |
 | 12/09 | 郭昭佑＋Claude | LLM 模式重跑 eval 9/9、benchmark 38/38、`tune_search.py`；全校大綱下載完成並 promote（4,909 門，舊檔已備份）；向量索引補建完成（4,909 門）；README、KPI、VERIFICATION_LOG、海報、架構圖改成新數字；介面收錄範圍文字改成全校 |

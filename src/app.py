@@ -24,7 +24,15 @@ from mcp_hub import MCPHub          # noqa: E402
 from pipeline import Assistant      # noqa: E402
 import verifier                     # noqa: E402
 import i18n                         # noqa: E402
-from i18n import t                  # noqa: E402
+
+# Streamlit 只會重新執行 app.py，不一定重新載入 i18n.py：git pull 之後介面文字可能還是舊的（KeyError: 'tt_col'）。
+# i18n.py 改過就重新載入一次。
+import importlib                    # noqa: E402
+_i18n_mtime = Path(i18n.__file__).stat().st_mtime
+if getattr(i18n, "_loaded_mtime", None) != _i18n_mtime:
+    i18n = importlib.reload(i18n)
+i18n._loaded_mtime = _i18n_mtime
+t = i18n.t
 
 # 語言：網址 ?lang=en 可直接開英文版；之後用右上角的切換鈕
 if "lang" not in st.session_state:
@@ -650,6 +658,9 @@ def tt_search_box():
         tt_reopen()                    # 留在課表視窗裡，可以繼續加
 
 
+CMP_MAX = 5
+
+
 def show_timetable():
     tt_search_box()
     ids = tt_ids()
@@ -705,9 +716,17 @@ def show_timetable():
         if b.button(t(LANG, "tt_remove"), key=f"tt-rm-{c['id']}", use_container_width=True):
             ids.remove(c["id"])
             tt_reopen()
+    picked = ids
+    if len(ids) > 2:
+        # 自己選要比較哪幾門（比較表最多 5 欄，與 compare_courses 工具的上限一致）
+        prev = [i for i in st.session_state.get("tt-cmp-pick", []) if i in ids]
+        st.session_state["tt-cmp-pick"] = prev or ids[:CMP_MAX]
+        picked = st.multiselect(t(LANG, "tt_pick_cmp", n=CMP_MAX), ids, key="tt-cmp-pick",
+                                max_selections=CMP_MAX, format_func=lambda i: f"{i} {names[i]}")
     x, y = st.columns(2)
-    if len(ids) >= 2 and x.button(t(LANG, "tt_compare"), key="tt-compare", use_container_width=True, type="primary"):
-        st.session_state.pending = [{"q": "比較 " + " 和 ".join(str(i) for i in ids[:5])}]
+    if len(ids) >= 2 and x.button(t(LANG, "tt_compare"), key="tt-compare", use_container_width=True, type="primary",
+                                  disabled=len(picked) < 2):
+        st.session_state.pending = [{"q": "比較 " + " 和 ".join(str(i) for i in picked[:CMP_MAX])}]
         st.session_state.scroll_to_new = True       # 回答出來後自動捲到那裡
         st.rerun()
     if y.button(t(LANG, "tt_clear"), key="tt-clear", use_container_width=True):

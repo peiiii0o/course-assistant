@@ -37,7 +37,7 @@ TEXT = {
         "tt_empty": "課表還是空的。在上面搜尋課號、課名或老師，或在回答下方按「加入課表」，就能把課放進來。",
         "tt_search": "搜尋課程加入課表", "tt_search_ph": "課號、課名或老師，例如 749446、程式設計概論、吳周駿；也可以一次貼好幾個課號",
         "tt_search_none": "查無資料",
-        "tt_col": "課表", "tt_add_short": "＋ 加入", "tt_in_short": "✓ 已加入",
+        "tt_col": "課表", "tt_pick_cmp": "選要比較的課（最多 {n} 門）", "tt_add_short": "＋ 加入", "tt_in_short": "✓ 已加入",
         "tt_add_help": "加入我的課表", "tt_in_help": "已在課表，再按一下移除", "removed_tt": "已從課表移除：{name}",
         "tt_bulk_found": "找到 {n} 門課。", "tt_bulk_missing": "查無資料：{ids}。", "tt_bulk_add": "全部加入課表（{n} 門）",
         "tt_total": "共 {n} 門、{c} 學分", "tt_clash": "衝堂：{when}（{names}）", "tt_ok": "目前沒有衝堂",
@@ -122,7 +122,7 @@ TEXT = {
         "tt_empty": "Your timetable is empty. Search above by course ID, name or teacher, or use “Add to timetable” under an answer.",
         "tt_search": "Find a course to add", "tt_search_ph": "Course ID, name or teacher, e.g. 749446, 程式設計概論, 吳周駿; or paste several IDs at once",
         "tt_search_none": "No data found",
-        "tt_col": "Timetable", "tt_add_short": "+ Add", "tt_in_short": "✓ Added",
+        "tt_col": "Timetable", "tt_pick_cmp": "Choose courses to compare (up to {n})", "tt_add_short": "+ Add", "tt_in_short": "✓ Added",
         "tt_add_help": "Add to my timetable", "tt_in_help": "In your timetable; click again to remove",
         "removed_tt": "Removed from timetable: {name}",
         "tt_bulk_found": "Found {n} courses. ", "tt_bulk_missing": "No data found: {ids}. ", "tt_bulk_add": "Add all to timetable ({n})",
@@ -249,7 +249,8 @@ METHOD_EN = {
 
 
 def t(lang, key, **kw):
-    s = TEXT[lang][key]
+    # 找不到的字先用中文、再用 key 本身，不要讓整個頁面當掉（例如只更新了 app.py、i18n.py 還是舊的）
+    s = TEXT.get(lang, {}).get(key) or TEXT["zh"].get(key) or key
     return s.format(**kw) if kw else s
 
 

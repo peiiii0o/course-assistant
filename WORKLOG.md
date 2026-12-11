@@ -6,6 +6,20 @@
 
 ---
 
+## 2026-12-11 14:40–15:00｜郭昭佑的 Mac｜Claude
+
+### 做了什麼
+- **Windows 上 `KeyError: 'tt_col'`**：push 的 `src/i18n.py` 有這個 key（中英都有）。原因是 Streamlit 只重新執行 `app.py`，`git pull` 後還留著舊的 `i18n` 模組。在 Mac 上也重現了（新加的 `tt_pick_cmp` 一樣報錯）。修法：
+  - `src/app.py`：`i18n.py` 的修改時間變了就 `importlib.reload`，不用重開 Streamlit。
+  - `src/i18n.py` `t()`：找不到 key 時先用中文、再用 key 本身，不會讓整頁當掉。
+- **比較課程可以自己選**：課表超過 2 門時出現「選要比較的課（最多 5 門）」，預設前 5 門，可刪可加；少於 2 門時按鈕不能按。上限 5 門沒變（和 `compare_courses` 工具、Router 的上限一致，比較表太寬會看不清楚）。
+- 測試 143 → **152**（34. 中英 key 一致、缺 key 不當掉）。瀏覽器實測：沒重開 Streamlit 的情況下，6 門課選 4 門比較 → 送出「比較 752720 和 743463 和 745396 和 746445」。
+
+### Windows 上要做的事
+`git pull` 之後，在跑 Streamlit 的視窗按 Ctrl+C，再 `streamlit run src/app.py` 重開一次（只有這次需要；之後改 i18n.py 會自動重新載入）。
+
+---
+
 ## 2026-12-11（台北時間 11:00–14:40）｜郭昭佑的 Mac｜Claude
 
 ### 1. 修 F-04「吳周駿老師的課有期中考嗎？」會猜（全校資料下的新問題）
