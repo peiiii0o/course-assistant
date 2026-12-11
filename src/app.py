@@ -51,6 +51,9 @@ html, body, [class*="css"], .stMarkdown, input, textarea, button {{
 }}
 .stApp {{ background: #f4f5f8; }}
 [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {{ display: none; }}
+/* Streamlit 內建頁首是透明的，但會擋住捲動後固定在上方的導覽列（點「我的課表」沒反應）→ 只讓它的按鈕能點 */
+header[data-testid="stHeader"], header[data-testid="stHeader"] * {{ pointer-events: none; background: transparent; }}
+header[data-testid="stHeader"] button, header[data-testid="stHeader"] a {{ pointer-events: auto; }}
 .st-key-lang_pick {{ margin-left: auto; }}
 div[data-testid="stLayoutWrapper"]:has(> .st-key-topnav) {{ position: sticky; top: 0; z-index: 990;
   background: #f4f5f8; padding: 6px 0 4px; border-bottom: 1px solid #e3e6ec; }}
@@ -608,26 +611,96 @@ def tt_reopen():
     st.rerun()
 
 
-def tt_search(q):
-    """課表裡的搜尋：課號、課名或老師（不經過問答流程，直接查 course-sql）。"""
+EXAM_FILTERS = [("has", "期中考"), ("lacks", "期中考"), ("has", "期末考"), ("lacks", "期末考")]
+
+
+def assess_has(c, kw):
+    """依官方學習評量清單：有這項 → True；清單裡沒有 → False；沒有評量清單 → None（不知道，不猜）。"""
+    items = c.get("assessment") or []
+    if not items:
+        return None
+    return any(kw in (a.get("item") or "") for a in items)
+
+
+def assess_brief(c):
+    items = c.get("assessment") or []
+    if not items:
+        return t(LANG, "not_listed")
+    return "、".join(f'{i18n.assess_item(a["item"], LANG)} {float(a["percent"] or 0):g}%' for a in items)
+
+
+def tt_search(q, exams=()):
+    """課表裡的搜尋：課號、課名或老師，加上考試條件（不經過問答流程，直接查 course-sql）。"""
     q = q.strip()
-    if not q:
-        return []
     if q.isdigit():
         r = hub.call("get_course", {"course_id": int(q)})
-        return [r] if r.get("found") else []
-    rows = {}
-    for args in ({"name_contains": q}, {"teacher": q}):
-        r = hub.call("filter_courses", {**args, "limit": 30})
-        for c in r.get("courses") or []:
-            rows.setdefault(c["id"], c)
-    return list(rows.values())[:30]
+        rows = [r] if r.get("found") else []
+    elif q:
+        found = {}
+        for args in ({"name_contains": q}, {"teacher": q}):
+            for c in hub.call("filter_courses", {**args, "limit": 100}).get("courses") or []:
+                found.setdefault(c["id"], c)
+        rows = list(found.values())
+    elif exams:
+        mode, kw = exams[0]
+        rows = hub.call("check_assessment", {"keyword": kw, "mode": mode, "limit": 100}).get("courses") or []
+    else:
+        return []
+    if exams:
+        out = []
+        for c in rows:
+            full = tt_course(c["id"])          # 要看評量清單
+            if all(assess_has(full, kw) is (mode == "has") for mode, kw in exams):
+                out.append(full)
+        rows = out
+    return rows[:30]
+
+
+TT_ROW_W = [0.9, 2.2, 0.9, 0.5, 1.4, 2.6, 0.9]
+
+
+def tt_row(c, key, removing=False):
+    """課表視窗裡的一列：課號、課名、老師、學分、時間、評量，最後是加入或移除按鈕。"""
+    full = tt_course(c["id"])
+    with st.container(key=f"crow-{key}-{c['id']}"):
+        cells = st.columns(TT_ROW_W, vertical_alignment="center")
+        vals = [str(id_cell(full)), f"<b>{html.escape(i18n.course_name(full, LANG))}</b>",
+                html.escape(full.get("teacher") or "—"), fmt_credit(full.get("credit")),
+                html.escape(i18n.fmt_schedule(full.get("schedule"), LANG)),
+                f'<span class="muted">{html.escape(assess_brief(full))}</span>']
+        for cell, v in zip(cells, vals):
+            cell.markdown(v, unsafe_allow_html=True)
+        with cells[-1].container(key=f"tta-{key}-{c['id']}"):
+            if removing:
+                if st.button(t(LANG, "tt_remove"), key=f"tt-rm-{c['id']}", use_container_width=True):
+                    tt_ids().remove(c["id"])
+                    tt_reopen()
+            else:
+                inn = c["id"] in tt_ids()
+                if st.button(t(LANG, "tt_in_short") if inn else t(LANG, "tt_add_short"), key=f"tt-sa-{c['id']}",
+                             type="secondary" if inn else "primary", disabled=inn, use_container_width=True):
+                    tt_add(c["id"])
+                    tt_reopen()
+
+
+def tt_header(key):
+    with st.container(key=f"crowh-{key}"):
+        heads = t(LANG, "tt_list_cols")
+        for col, name in zip(st.columns(TT_ROW_W, vertical_alignment="center"), heads):
+            col.markdown(html.escape(name))
 
 
 def tt_search_box():
-    """不用先問問題，也能直接搜尋並把課加進課表。"""
+    """不用先問問題，也能直接搜尋（課號、課名、老師、考試條件）並把課加進課表。"""
     q = st.text_input(t(LANG, "tt_search"), placeholder=t(LANG, "tt_search_ph"), key="tt-q")
-    if not q.strip():
+    labels = t(LANG, "tt_exam_opts")
+    picked = st.pills(t(LANG, "tt_exam"), list(range(len(EXAM_FILTERS))), selection_mode="multi",
+                      format_func=lambda i: labels[i], key="tt-exam") or []
+    exams = [EXAM_FILTERS[i] for i in picked]
+    if len({kw for _, kw in exams}) < len(exams):     # 同時勾「有期中考」和「沒有期中考」
+        st.markdown(f'<div class="muted">{t(LANG, "tt_exam_conflict")}</div>', unsafe_allow_html=True)
+        return
+    if not q.strip() and not exams:
         return
     many = list(dict.fromkeys(int(x) for x in re.findall(r"(?<!\d)\d{6}(?!\d)", q)))
     if len(many) >= 2:                         # 一次貼好幾個課號：全部加入
@@ -642,20 +715,18 @@ def tt_search_box():
                 tt_add(i)
             tt_reopen()
         return
-    rows = tt_search(q)
+    with st.spinner(t(LANG, "thinking")):
+        rows = tt_search(q, exams)
     if not rows:
         st.markdown(f'<div class="muted">{t(LANG, "tt_search_none")}</div>', unsafe_allow_html=True)
         return
-    labels = {c["id"]: f'{c["id"]}  {i18n.course_name(c, LANG)}｜{c.get("teacher") or ""}｜'
-                       f'{i18n.fmt_schedule(c.get("schedule"), LANG)}' for c in rows}
-    left, right = st.columns([4, 1], vertical_alignment="bottom")
-    pick = left.selectbox(t(LANG, "pick_tt"), list(labels), format_func=labels.get, key="tt-search-pick",
-                          label_visibility="collapsed")
-    in_tt = pick in tt_ids()
-    if right.button(t(LANG, "in_tt") if in_tt else t(LANG, "add_tt"), key="tt-search-add", disabled=in_tt,
-                    use_container_width=True):
-        tt_add(pick)
-        tt_reopen()                    # 留在課表視窗裡，可以繼續加
+    st.markdown(f'<div class="muted">{t(LANG, "tt_found", n=len(rows))}'
+                + (t(LANG, "tt_exam_note") if exams else "") + "</div>", unsafe_allow_html=True)
+    with st.container(key="crows-search", height=min(60 + 52 * len(rows), 380)):
+        tt_header("search")
+        for c in rows:
+            tt_row(c, "search")
+    st.markdown("---")
 
 
 CMP_MAX = 5
@@ -707,15 +778,11 @@ def show_timetable():
         st.markdown(f'<div class="cmp-banner cmp-ok">✓ {t(LANG, "tt_ok")}</div>', unsafe_allow_html=True)
     st.markdown(f'<div class="tbl"><table class="ct tt"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
                 unsafe_allow_html=True)
-    for c in cs:
-        a, b = st.columns([6, 1], vertical_alignment="center")
-        a.markdown(f'<a class="cid" href="{i18n.outline_url(c["id"], LANG)}" target="_blank">{c["id"]}</a> '
-                   f'<b>{html.escape(names[c["id"]])}</b> <span class="muted">{html.escape(c.get("teacher") or "")}・'
-                   f'{fmt_credit(c.get("credit"))} {t(LANG, "credits_unit", c="").strip()}・'
-                   f'{html.escape(i18n.fmt_schedule(c.get("schedule"), LANG))}</span>', unsafe_allow_html=True)
-        if b.button(t(LANG, "tt_remove"), key=f"tt-rm-{c['id']}", use_container_width=True):
-            ids.remove(c["id"])
-            tt_reopen()
+    st.markdown(f'<div class="sec" style="margin-top:6px">{t(LANG, "tt_list")}</div>', unsafe_allow_html=True)
+    with st.container(key="crows-mine"):
+        tt_header("mine")
+        for c in cs:
+            tt_row(c, "mine", removing=True)
     picked = ids
     if len(ids) > 2:
         # 自己選要比較哪幾門（比較表最多 5 欄，與 compare_courses 工具的上限一致）
