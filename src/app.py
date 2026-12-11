@@ -316,7 +316,7 @@ table.ct.tt td { color: #111827 !important; }
 
 # ---------- 頁首 ----------
 _topnav = st.container(key="topnav")       # 往下捲動時固定在畫面上方（CSS 見 .st-key-topnav）
-_, tt_col, lang_col, menu_col = _topnav.columns([9, 3, 3, 1], vertical_alignment="center")
+_, find_col, tt_col, lang_col, menu_col = _topnav.columns([6, 3, 3, 3, 1], vertical_alignment="center")
 if "lang_pick" in st.session_state and st.session_state.lang_pick is None:  # 再點一次已選的選項會取消選取
     st.session_state.lang_pick = "English" if LANG == "en" else "中文"
 with lang_col:
@@ -353,6 +353,8 @@ _tt_n = len(st.session_state.get("my_tt", []))
 if tt_col.button(t(LANG, "my_tt_n", n=_tt_n) if _tt_n else t(LANG, "my_tt"), key="tt-open",
                  use_container_width=True):
     st.session_state.tt_open = True
+if find_col.button(t(LANG, "find_btn"), key="find-open", use_container_width=True, type="primary"):
+    st.session_state.find_open = True
 
 st.markdown(f"""
 <div class="topbar">
@@ -607,11 +609,12 @@ def add_controls(rows, k):
 
 def tt_reopen():
     """課表有變動：整頁重畫（右上角的門數才會更新），並把課表視窗再打開，讓學生可以繼續操作。"""
-    st.session_state.tt_open = True
+    st.session_state[st.session_state.get("dlg", "tt") + "_open"] = True   # 從哪個視窗按的就重開哪個
     st.rerun()
 
 
-EXAM_FILTERS = [("has", "期中考"), ("lacks", "期中考"), ("has", "期末考"), ("lacks", "期末考")]
+# 只篩「沒有」：學生想知道哪些課可以避開期中考、期末考、報告（「報告」含書面、口頭、期末報告）
+EXAM_FILTERS = [("lacks", "期中考"), ("lacks", "期末考"), ("lacks", "報告")]
 
 
 def assess_has(c, kw):
@@ -697,9 +700,6 @@ def tt_search_box():
     picked = st.pills(t(LANG, "tt_exam"), list(range(len(EXAM_FILTERS))), selection_mode="multi",
                       format_func=lambda i: labels[i], key="tt-exam") or []
     exams = [EXAM_FILTERS[i] for i in picked]
-    if len({kw for _, kw in exams}) < len(exams):     # 同時勾「有期中考」和「沒有期中考」
-        st.markdown(f'<div class="muted">{t(LANG, "tt_exam_conflict")}</div>', unsafe_allow_html=True)
-        return
     if not q.strip() and not exams:
         return
     many = list(dict.fromkeys(int(x) for x in re.findall(r"(?<!\d)\d{6}(?!\d)", q)))
@@ -732,7 +732,17 @@ def tt_search_box():
 CMP_MAX = 5
 
 
+def show_find():
+    """「搜尋課程」視窗：不用問問題，直接用課名、老師、課號和「沒有期中考／期末考／報告」找課，每列可加入課表。"""
+    st.session_state.dlg = "find"
+    tt_search_box()
+    n = len(tt_ids())
+    if n:
+        st.markdown(f'<div class="muted">{t(LANG, "find_tt_n", n=n)}</div>', unsafe_allow_html=True)
+
+
 def show_timetable():
+    st.session_state.dlg = "tt"
     tt_search_box()
     ids = tt_ids()
     if not ids:
@@ -803,8 +813,11 @@ def show_timetable():
 
 
 timetable_dialog = st.dialog(t(LANG, "my_tt"), width="large")(show_timetable)
+find_dialog = st.dialog(t(LANG, "find_title"), width="large")(show_find)
 if st.session_state.pop("tt_open", False):
     timetable_dialog()
+elif st.session_state.pop("find_open", False):
+    find_dialog()
 
 
 def render_result(tr, courses, k=0):
