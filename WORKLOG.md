@@ -6,6 +6,18 @@
 
 ---
 
+## 2026-12-11 16:20｜郭昭佑的 Mac｜Claude
+
+### 做了什麼（郭昭佑要求：海報先更新，不等重跑）
+- `docs/poster/poster.html` → 重新輸出 `docs/[Group_05]_FJU_Course_Assistant_Poster.pdf`（Mac Chrome headless，A3 1 頁，841.9×1191.1 pt）。舊 PDF 備份在 `data/poster_before_20261211.pdf`。
+- 結果區：9/9（12/11、4,909 門）；**37/38**、201 個課號 0 錯，標「the 1 miss is fixed, re-run pending」；152/152；中位數 6.2 秒。
+- 對照表改成全校資料數字：F-01 460 門、F-02 2126 門、S-02 1781 門（來自 `docs/eval_system2.md` 12/11）。
+- 「For students」加搜尋、篩選、列表加入、課表；其他句子縮短，避免擠到頁尾（瀏覽器看過排版）。
+- 沒改：頁尾 repo 網址和 QR Code 還是 petts9837-svg（會轉址到 peiiii0o），要換 QR 需要另外產生圖片。
+- 明天額度重置、benchmark 重跑後，如果 38/38，要再把 37 → 38 和「re-run pending」改掉。
+
+---
+
 ## 2026-12-11 16:10｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（郭昭佑要求：更新所有 md 檔）
