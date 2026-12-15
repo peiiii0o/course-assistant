@@ -31,8 +31,9 @@ Full KPI definitions: [KPI.md](KPI.md). Latest before/after results: [docs/eval_
 | Measure | Result | Mode and date | Report |
 |---|---|---|---|
 | System 1 failure cases fixed | 9 of 9; median 6.02 s, slowest 7.24 s | LLM mode (Llama 3.3 70B), 2026-12-11, full 4,909-section data | [docs/eval_system2.md](docs/eval_system2.md) |
-| Benchmark (33 midterm questions + 5 off-topic) | 37 of 38; 0 of 201 listed course IDs wrong; Verifier blocked 6 drafts (5 fixed by removing sentences only). The one failure (L2, a list missing 1 of 8 sections) is fixed and tested; **a re-run in LLM mode is pending** (the last question fell back to offline rules when the daily quota ran out) | LLM mode, 2026-12-11, full data | [docs/benchmark_system2.md](docs/benchmark_system2.md) |
-| Median / slowest response time | 6.21 s / 16.99 s (target: median ≤ 10 s); the slowest is the question that waited for the quota error before falling back | LLM mode benchmark, 2026-12-11 | same |
+| Benchmark (33 midterm questions + 5 off-topic) | **38 of 38**; 0 of 220 listed course IDs wrong; Verifier blocked 9 drafts (6 fixed by removing sentences only); every question in LLM mode | LLM mode, 2026-12-15, full data | [docs/benchmark_system2.md](docs/benchmark_system2.md) |
+| Median / slowest response time | 6.73 s / 13.98 s (target: median ≤ 10 s) | LLM mode benchmark, 2026-12-15 | same |
+| Earlier benchmark on full data | 37 of 38 (L2 listed 7 of 8 sections; fixed and tested before the 2026-12-15 run); median 6.21 s; the last question fell back to offline rules when the daily quota ran out | 2026-12-11 | git history of the report |
 | Earlier run on the 479-section data | eval 9 of 9 (median 4.27 s); benchmark 38 of 38, 0 of 167 IDs wrong (median 4.65 s) | LLM mode, 2026-12-09 | git history of the two reports |
 | Benchmark, offline fallback | 38 of 38; 0 of 177 listed course IDs wrong | Offline rule mode, 2026-12-04 | [docs/benchmark_system2_offline.md](docs/benchmark_system2_offline.md) |
 | Failure cases, offline fallback | 9 of 9 | Offline rule mode, 2026-12-04 | [docs/eval_system2_offline.md](docs/eval_system2_offline.md) |
@@ -104,6 +105,10 @@ courses.db                   4,909 course sections, every course of academic yea
 Requires Python 3.10 or later.
 
 ```bash
+git clone https://github.com/peiiii0o/course-assistant.git
+cd course-assistant
+python3 -m venv .venv
+source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env          # then fill in CF_ACCOUNT_ID and CF_API_TOKEN
                               # (skip this step to run in offline mode)
@@ -158,12 +163,20 @@ Outlines already fetched for the 479 courses are reused. Raw JSON stays in `data
 
 ## Team contribution
 
-| Member | Module presented at the demo | Main files |
+> **Draft — not yet confirmed by the team.** Roles and percentages will be filled in after all four members agree. The evidence from git history and the open questions are in [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md).
+
+| Member | Role (proposed, to be confirmed) | Contribution |
 |---|---|---|
-| 林軒宏 | Problem definition, data collection, System 1 diagnosis | `fju_list_scraper.py`, `fju_outline_fetcher.py`, `courses.db`, `VERIFICATION_LOG.md` |
-| 陳沛慈 | MCP servers: exact SQL tools, hybrid search, data sync | `src/mcp_servers/`, `src/mcp_hub.py`, `MCP.md` |
-| 郭昭佑 | Guard, Router agent, argument grounding, offline fallback | `src/router_agent.py`, `src/pipeline.py`, `src/llm.py` |
-| 張齊祐 | Answer agent, Verifier, tests and evaluation | `src/answer_agent.py`, `src/verifier.py`, `tests/`, `src/eval_system2.py` |
+| 林軒宏 | Problem definition, data collection, System 1 diagnosis | TBD |
+| 陳沛慈 | MCP servers: exact SQL tools, hybrid search, data sync | TBD |
+| 郭昭佑 | Guard, Router agent, argument grounding, offline fallback | TBD |
+| 張齊祐 | Answer agent, Verifier, tests and evaluation | TBD |
+
+Git history (2026-12-15) shows two committing accounts: 郭昭佑 (34 commits, mostly System 2: agents, MCP servers, UI, tests, evaluation, docs) and petts9837-svg (11 commits: System 1 scrapers and RAG prototype, first System 2 version, language toggle, follow-up/negation routing). Work done outside git (manual checking, poster, slides, demo) does not appear there.
+
+## Feedback from the 12/18 demo fair
+
+Judge, teacher and peer feedback, and the before/after evidence of each fix, are recorded in [docs/FEEDBACK_1218.md](docs/FEEDBACK_1218.md).
 
 ## Data and credentials
 

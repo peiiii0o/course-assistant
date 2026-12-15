@@ -112,7 +112,7 @@ The table below comes from `python src/eval_system2.py`. Ground truth is compute
 
 ### Verifier: drafts it blocks
 
-`python tests/test_system2.py` runs 106 checks with a fake LLM that reproduces System 1's errors (no API key needed). All 106 pass. Examples:
+`python tests/test_system2.py` runs checks with a fake LLM that reproduces System 1's errors (no API key needed): 106 of 106 passed when this section was written (2026-12-04), 166 of 166 on 2026-12-15. Examples:
 
 | Faulty draft | Verifier finding | Outcome |
 | --- | --- | --- |
@@ -219,7 +219,9 @@ The Verifier blocked 10 benchmark drafts. 8 were fixed by deleting only the wron
 | L2 list short by one | 「石佳惠老師開的課是幾學分？」: 8 sections, answer listed 7 + 「另有 1 門未列出」 | The LLM's `show_ids` skipped the second section of 巨量資料探勘 | When there are ≤ 10 courses, all are listed; `show_ids` only orders them | Section 33 |
 | Eval S-01 marked wrong | The answer said 「無法保證」 | The eval check failed any answer containing 保證 | **Judging rule changed:** 「無法／不能保證」 is allowed | — |
 
-**Results.** First full-data run (before the fixes above): eval 8 of 9, benchmark 36 of 38. After the first three fixes: eval 9 of 9 (median 6.02 s, slowest 7.24 s); benchmark 37 of 38, 0 of 201 listed course IDs wrong, median 6.21 s, slowest 16.99 s, Verifier blocked 6 drafts (5 fixed by removing sentences). The one failure is L2 above, fixed afterwards. The last benchmark question (N10) fell back to offline rules because the daily Cloudflare quota ran out, so this run is not fully LLM mode. **A re-run after the quota resets is still pending.** `tests/test_system2.py`: 152 of 152.
+**Results.** First full-data run (before the fixes above): eval 8 of 9, benchmark 36 of 38. After the first three fixes: eval 9 of 9 (median 6.02 s, slowest 7.24 s); benchmark 37 of 38, 0 of 201 listed course IDs wrong, median 6.21 s, slowest 16.99 s, Verifier blocked 6 drafts (5 fixed by removing sentences). The one failure is L2 above, fixed afterwards. The last benchmark question (N10) fell back to offline rules because the daily Cloudflare quota ran out, so this run is not fully LLM mode. `tests/test_system2.py`: 152 of 152 (166 of 166 after later UI features).
+
+**Re-run, 2026-12-15 (LLM mode, every question).** `src/benchmark_system2.py`: **38 of 38**, 0 of 220 listed course IDs wrong, median 6.73 s, slowest 13.98 s; the Verifier blocked 9 drafts (6 fixed by removing sentences only). No question fell back to offline rules. Report: `docs/benchmark_system2.md`.
 
 **Vector threshold on full data.** Related questions scored as low as 0.610, unrelated ones as high as 0.623 (「有衝浪課嗎」); the groups still overlap, so keyword-first search and the 0.7 vector-only threshold stay.
 
@@ -241,7 +243,7 @@ An AI assistant helped draft this log, write the test scripts and compute the gr
 - [ ] Compare each quoted answer with `data/qa_log.jsonl`
 - [ ] Re-run `python src/demos/demo_client.py` and `python src/demos/verifier_demo.py` and confirm the counts (90, 12, 25, 192) and the 6 Verifier outcomes
 - [ ] Re-run F-01 to F-03 in hybrid mode and add the results
-- [ ] Run `python tests/test_system2.py` (152 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
+- [ ] Run `python tests/test_system2.py` (166 checks) and `python src/eval_system2.py` with Cloudflare credentials (LLM mode), then update the before/after table
 - [ ] Run `python src/benchmark_system2.py` with Cloudflare credentials (LLM mode) and compare with the offline 38 of 38
 - [ ] Re-run the follow-up and negation questions in "Routing errors the Verifier cannot see" in LLM mode, then run `python src/benchmark_system2.py` again
 
