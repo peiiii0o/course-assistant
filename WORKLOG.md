@@ -6,6 +6,24 @@
 
 ---
 
+## 2026-12-15 21:40｜nico 的 TUF 筆電（Windows）｜Claude
+
+### 做了什麼（nico 要求：網站架在 TUF 筆電、用自己的網域）
+- 公開網址：**https://course.kuocy.com**（Cloudflare Tunnel，HTTPS 自動）。程式碼沒改。
+- 建 `.venv`（Python 3.12）、裝 `requirements.txt`；Windows 上跑 `tests/test_system2.py`：通過 166，失敗 0。
+- 新增一條**獨立的** tunnel `course-assistant`（id 8ebbc49e…），不動原本 solace 那條（solace.kuocy.com 照常 200）。
+- 設定檔都在 repo 外面（`C:\Users\chaoyu\.cloudflared\`）：`course-assistant.yml`（course.kuocy.com → localhost:8502）、`pm2-course-assistant.json`、tunnel 憑證 json（**不要上傳**）。
+- 用 pm2 常駐兩個程序：`course-assistant`（Streamlit，只聽 127.0.0.1:8502）、`course-tunnel`；已 `pm2 save`。
+- 瀏覽器實測：外網打開首頁、問「3 學分以上的選修課」有回答、通過核對。
+
+### 現況與限制
+- 這台**沒有 `.env`**，所以是離線規則模式；也沒有 `data/` 向量索引（搜尋走關鍵字）。放 `.env` 後要 `pm2 restart course-assistant`。
+- 公開網址任何人都能用，有金鑰後會吃 Cloudflare Workers AI 每日額度（12/18 Demo 當天要注意）。
+- 筆電要開著、接電源、不能睡眠，網站才連得到。
+- 常用：`pm2 ls`、`pm2 logs course-assistant`、`pm2 restart course-assistant`（`git pull` 之後）、停掉：`pm2 stop course-assistant course-tunnel`。
+
+---
+
 ## 2026-12-11 16:40｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（郭昭佑要求：在聊天室貼文字，讓系統幫忙加入課表）
