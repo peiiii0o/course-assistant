@@ -6,6 +6,49 @@
 
 ---
 
+## 2026-12-15 22:30｜郭昭佑的 Mac｜Claude
+
+### 做了什麼（郭昭佑要求：照老師的繳交公告把沒做的補齊，尤其分工表）
+- 依公告逐項檢查 repo，結果寫在 `PROJECT_STATUS.md` 第 2 節「繳交規範對照」。**程式（`src/`）沒改。**
+- **分工表草稿** `docs/CONTRIBUTIONS.md`：從 `git log` 整理。只有兩個帳號 commit 過：郭昭佑 34 次（含 NicoKuo 1 次，約 9,100 行，System 2 大部分）、petts9837-svg 11 次（約 3,050 行，爬蟲、System 1、System 2 第一版、中英切換、追問／否定路由）。林軒宏、張齊祐沒有 commit。README 原本的「建議版」分工和 git 對不起來（例如 MCP servers 寫陳沛慈，但都是郭昭佑 commit 的）。**比例沒填，等全員確認**；README 的 Team contribution 改成標明 Draft、比例 TBD，並連到這份。
+- **12/18 回饋紀錄表** `docs/FEEDBACK_1218.md`：當天記回饋 → 之後填 Before/After、commit、測試節次；也有欄位記 12/18 當天的 commit（簡報要標架構調整處）。
+- README：安裝步驟補 `git clone`、venv；Results 換成 12/15 benchmark。
+- **benchmark 重跑（LLM 模式，12/15 22:02）**：**38/38**，列出 220 個課號 0 錯，中位數 6.73 秒、最慢 13.98 秒，Verifier 攔 9 份草稿（6 份只刪句子），LLM 呼叫 76 次，沒有任何一題走離線。→ `docs/benchmark_system2.md`（覆蓋了 12/11 那份，舊的在 git 歷史）。KPI、VERIFICATION_LOG 已改。
+- `tests/test_system2.py`：通過 166，失敗 0（Mac）。
+- 檢查：git 歷史沒有 `.env` 或金鑰；`docs/architecture.png` 4800×2700；海報 PDF 是 A3；**海報 QR code 解碼 = `https://github.com/petts9837-svg/course-assistant`**，GitHub 301 轉到 `peiiii0o/course-assistant`，能開。repo 未登入可開（公開）。
+- VERIFICATION_LOG：只改測試數字說明（106 → 註明現在 166、覆核清單的 152 → 166），**人工覆核項目一項都沒勾**。
+- 這個分支是從 TUF 的 `claude/project-thread-ycrdgu` 接下去的（包含它的 `.gitignore` `.venv/` 和 12/15 TUF 紀錄），合併時一起進 main 不會衝突。
+
+### 給簡報／講稿的數字（另一個 AI 用）
+- benchmark：**38/38（全校 4,909 門，LLM 模式，12/15）**，220 個課號 0 錯，中位數 6.7 秒，最慢 14.0 秒。eval 9/9（12/11，中位數 6.0 秒）。測試 166 項。
+- 海報 PDF 還是 12/11 的數字（37/38、152 tests），已送印就不改；口頭可以講最新數字。
+- 1/7 簡報 5 大區塊需要的素材：分工 `docs/CONTRIBUTIONS.md`（定稿後）、12/18 後的優化 `docs/FEEDBACK_1218.md`。
+
+### 剩下的事
+- 全員確認分工和比例（`docs/CONTRIBUTIONS.md` 第 3、4 節），再改 README 和簡報。**petts9837-svg 是誰要組員回答。**
+- VERIFICATION_LOG 人工覆核 8 項（組員自己做）。
+- 12/18 當天記回饋；早上確認 course.kuocy.com 打得開。
+
+---
+
+## 2026-12-15 21:40｜nico 的 TUF 筆電（Windows）｜Claude
+
+### 做了什麼（nico 要求：網站架在 TUF 筆電、用自己的網域）
+- 公開網址：**https://course.kuocy.com**（Cloudflare Tunnel，HTTPS 自動）。程式碼沒改。
+- 建 `.venv`（Python 3.12）、裝 `requirements.txt`；Windows 上跑 `tests/test_system2.py`：通過 166，失敗 0。
+- 新增一條**獨立的** tunnel `course-assistant`（id 8ebbc49e…），不動原本 solace 那條（solace.kuocy.com 照常 200）。
+- 設定檔都在 repo 外面（`C:\Users\chaoyu\.cloudflared\`）：`course-assistant.yml`（course.kuocy.com → localhost:8502）、`pm2-course-assistant.json`、tunnel 憑證 json（**不要上傳**）。
+- 用 pm2 常駐兩個程序：`course-assistant`（Streamlit，只聽 127.0.0.1:8502）、`course-tunnel`；已 `pm2 save`。
+- 瀏覽器實測：外網打開首頁、問「3 學分以上的選修課」有回答、通過核對。
+
+### 現況與限制
+- 這台**沒有 `.env`**，所以是離線規則模式；也沒有 `data/` 向量索引（搜尋走關鍵字）。放 `.env` 後要 `pm2 restart course-assistant`。
+- 公開網址任何人都能用，有金鑰後會吃 Cloudflare Workers AI 每日額度（12/18 Demo 當天要注意）。
+- 筆電要開著、接電源、不能睡眠，網站才連得到。
+- 常用：`pm2 ls`、`pm2 logs course-assistant`、`pm2 restart course-assistant`（`git pull` 之後）、停掉：`pm2 stop course-assistant course-tunnel`。
+
+---
+
 ## 2026-12-11 16:40｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（郭昭佑要求：在聊天室貼文字，讓系統幫忙加入課表）
