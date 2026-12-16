@@ -1,7 +1,7 @@
 # 專案進度總覽（PROJECT_STATUS）
 
 > 輔大課程大綱選課助理（FJU Course Assistant）｜第 5 組（Group_05）｜AI 語言模型整合應用期末專題
-> 最後更新：2026-12-15 22:30（台北時間）
+> 最後更新：2026-12-16 13:40（台北時間）
 > **人和 AI 都請先讀這份。** AI 每次做了什麼，詳細紀錄在 [WORKLOG.md](WORKLOG.md)。 完成一段工作後，請更新本檔的「目前狀態」「待辦」「更新紀錄」。給 AI 的工作規則在 [AGENTS.md](AGENTS.md)。
 
 ---
@@ -40,7 +40,8 @@
 |---|---|
 | System 2 程式 | ✅ 完成，持續加強中 |
 | 自動測試 | ✅ **166 項全過**（`tests/test_system2.py`，不需金鑰；12/11，12/15 Mac 重跑一樣） |
-| 分工表 | ⚠️ 草稿：`docs/CONTRIBUTIONS.md` 有 git 紀錄整理和要回答的問題，README 的比例寫 TBD |
+| 分工表 | ⚠️ 部分確認（12/16 nico）：以 git 紀錄為主，張齊祐＝報告與海報、林軒宏＝報告。陳沛慈、petts9837-svg 是誰、比例還沒定 → `docs/CONTRIBUTIONS.md`、README 比例 TBD |
+| 12/18 講稿 | 張齊祐（開場痛點＋結尾結果）、林軒宏（System 1 失敗與驗證）的英文講稿＋中文重點＋可能被問的問題 → `docs/DEMO_SCRIPTS.md` |
 | 全校資料 LLM 實測 | eval 9/9（12/11，中位數 6.02 秒）；**benchmark 38/38（12/15 重跑，全部 LLM 模式）**，220 個課號 0 錯，中位數 6.73 秒、最慢 13.98 秒，Verifier 攔 9 份草稿（6 份只刪句子）→ `docs/benchmark_system2.md` |
 | LLM 模式 eval | ✅ 9/9（12/09，479 門資料，中位數 4.27 秒，最慢 10.40 秒）→ `docs/eval_system2.md` |
 | LLM 模式 benchmark（479 門） | ✅ 38/38，列出的 167 個課號 0 個錯，中位數 4.65 秒，最慢 14.99 秒（12/09，479 門資料；報告已被 12/15 全校版取代，在 git 歷史裡） |
@@ -140,7 +141,7 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 4 | 海報已用 479 門的 12/09 實測數字（標示「479-section data」），系統資料是全校版。組員確認這樣可以 | 全員 | 12/13 前 |
 | 5 | **更新簡報、講稿的數字**（KPI、README、VERIFICATION_LOG、海報 12/11 已改）：測試 → **166**；全校資料 eval 9/9（中位數 6.0 秒）、**benchmark 38/38（220 個課號 0 錯，中位數 6.7 秒，12/15）**；資料 4,909 門；新功能：搜尋課程、篩選、列表加入、一般課表。檔案在之前的 Claude 對話裡，要先上傳才能改 | 郭昭佑＋Claude | 12/13 前 |
 | 6 | ~~重跑 benchmark~~ 12/15 已跑：38/38（全部 LLM 模式）；README、KPI、VERIFICATION_LOG 已改。**海報 PDF 還是 12/11 的數字**（已送印就不改） | Claude | ✅ |
-| 7 | 每人練講稿到 1 分鐘內，照講稿最後的「當天檢查清單」準備 | 全員 | 12/18 |
+| 7 | 每人練講稿到 1 分鐘內，照講稿最後的「當天檢查清單」準備。張齊祐、林軒宏的段落在 `docs/DEMO_SCRIPTS.md`；架構和 Live Demo 誰講還沒定 | 全員 | 12/18 |
 | 8 | 找 3–5 位同學試用，記下他們怎麼問、哪裡卡住（報告素材） | 全員 | 1/7 前 |
 | 9 | **12/18 當天記回饋**：評審、老師、同學說的話和發現的問題記進 `docs/FEEDBACK_1218.md` 第 1 張表，並記下當天早上的 commit（簡報要標架構調整處）；之後修的時候填 Before/After（簡報評分核心） | 全員 | 12/18 起 |
 | 10 | 12/18 早上確認 TUF 筆電開著、course.kuocy.com 打得開（備援）；要不要放 `.env` 讓它用 LLM，要考慮公開網址會吃額度 | 郭昭佑 | 12/18 |
@@ -198,3 +199,4 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 12/11 | 郭昭佑＋Claude | 修 F-04 多門課評量會猜（逐門補查＋Verifier 規則 8–10）、全校資料的課名誤判、清單少列；介面：導覽列固定、列表每列加入課表、課表搜尋與一次貼多個課號、比較後捲到結果、自選要比較的課（最多 5 門）；修 git pull 後介面文字 KeyError；152 項測試；全校 eval 9/9、benchmark 37/38 |
 | 12/15 | nico＋Claude | 網站架在 nico 的 TUF 筆電：https://course.kuocy.com（Cloudflare Tunnel＋pm2，程式碼沒改；目前沒 `.env`，離線模式）。細節見 WORKLOG |
 | 12/15 | 郭昭佑＋Claude | 依老師繳交公告檢查 repo：分工表草稿（`docs/CONTRIBUTIONS.md`，從 git 紀錄整理，比例待確認）、12/18 回饋紀錄表（`docs/FEEDBACK_1218.md`）、README 安裝步驟；海報 QR 驗證可開；benchmark LLM 模式重跑 38/38；程式沒改 |
+| 12/16 | 郭昭佑＋Claude | 分工表依 nico 回覆更新（張齊祐報告與海報、林軒宏報告，其餘待確認）；新增張齊祐、林軒宏 12/18 講稿 `docs/DEMO_SCRIPTS.md` |
