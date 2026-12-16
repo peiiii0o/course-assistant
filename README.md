@@ -163,7 +163,7 @@ Outlines already fetched for the 479 courses are reused. Raw JSON stays in `data
 
 ## Team contribution
 
-> **Draft — not yet confirmed by the team.** Roles and percentages will be filled in after all four members agree. The evidence from git history and the open questions are in [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md).
+> **Partly confirmed (2026-12-16).** The report and poster roles of 林軒宏 and 張齊祐 are confirmed; 陳沛慈's role, who the petts9837-svg account belongs to, and all percentages are still pending until all four members agree. The evidence from git history and the open questions are in [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md).
 
 | Member | Role (partly confirmed 2026-12-16) | Contribution |
 |---|---|---|
