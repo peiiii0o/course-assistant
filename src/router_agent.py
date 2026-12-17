@@ -144,6 +144,13 @@ def parse_time_conditions(q):
         days, period = _days_in(c), _period_in(c)
         ctypes = [t for t in ("必修", "選修", "通識") if t in c]
         neg = NEG_RE.search(c)
+        # 否定詞要在條件「前面」才是否定那個條件：「不想星期五晚上上課」是；
+        # 「哪些通識沒有期中期末考」的「沒有」是在說考試，不是排除通識（2026-12-17 線上實測誤判）
+        first = min([m.start() for m in DAY_LIST_RE.finditer(c)]
+                    + [m.start() for _, pat in PERIOD_WORDS for m in re.finditer(pat, c)]
+                    + [c.find(t) for t in ctypes] or [len(c)])
+        if neg and neg.start() > first:
+            neg = None
         if neg and (days or period):
             exclude_days += [d for d in days if d not in exclude_days]
             exclude_period = exclude_period or period
@@ -170,6 +177,26 @@ def parse_time_conditions(q):
     if exclude_period:
         args["exclude_period"] = exclude_period
     return args, None
+
+
+def lacked_assessments(q):
+    """「沒有期中期末考」→ ['期中考', '期末考']；「不用考試」→ ['考']；跟評量無關 → []。"""
+    m = re.search(r"(?:沒有|不用|無|不需要|免|不要)\s*([^，。,？?！!]{0,12})", q)
+    if not m or not re.search(r"考|報告", m.group(1)):
+        return []
+    span, items = m.group(1), []
+    for word, item in (("期中報告", "期中報告"), ("期末報告", "期末報告"), ("口頭報告", "口頭報告")):
+        if word in span:
+            items.append(item)
+    if re.search(r"期中(?!報告)", span):
+        items.append("期中考")
+    if re.search(r"期末(?!報告)", span):
+        items.append("期末考")
+    if "小考" in span:
+        items.append("小考")
+    if not items and re.match(r"\s*(考試|考)", span):
+        items.append("考")
+    return items
 
 
 def _dept_in(dept, q):
@@ -241,6 +268,14 @@ def rule_route(question, catalog, last_ids=(), last_courses=()):
         args["classify"] = "遠距教學類"
     elif re.search(r"產業實習|實習課", q):
         args["classify"] = "產業實習類"
+
+    # 「沒有期中期末考」「通識沒有期末考」：好幾項評量，或還有其他條件 → filter_courses(lacks_assessment=…)
+    lacks = lacked_assessments(q)
+    if lacks and not name and not teachers and (len(lacks) > 1 or args):
+        args["lacks_assessment"] = lacks
+        args["limit"] = 30
+        return {"calls": [{"tool": "filter_courses", "args": args}],
+                "reason": f"依官方評量清單找出沒有「{'、'.join(lacks)}」的課，並套用其他條件"}
 
     # 「沒有期末考」「不用考試」→ 依評量清單查
     m = re.search(r"(?:沒有|不用|無|不需要|免)\s*(期末考|期中考|期末報告|口頭報告|考試|考)", q)
@@ -394,7 +429,7 @@ def _ground_value(key, value, question, catalog, rule_args):
 
 
 FILTER_KEYS = {"name_contains", "teacher", "dept", "credit_min", "credit_max", "req_type", "weekday",
-               "evening", "language", "classify", "programming", "weekdays", "period", "exclude_weekdays",
+               "evening", "language", "classify", "programming", "weekdays", "period", "exclude_weekdays", "lacks_assessment",
                "exclude_period"}
 
 
@@ -508,7 +543,8 @@ def route(question, tools, catalog, llm=None, last_courses=(), terms=None):
     is_followup = (rule_plan.get("clarify") or rule_plan.get("need_course") or rule_plan.get("unsupported")
                    or any(c["tool"] == "get_course" for c in rule_plan["calls"])
                    # 否定的時段（「不想星期五晚上」）由規則處理：實測 LLM 會把它寫成 weekday=5, evening=true
-                   or any(k in c["args"] for c in rule_plan["calls"] for k in ("exclude_weekdays", "exclude_period")))
+                   or any(k in c["args"] for c in rule_plan["calls"]
+                          for k in ("exclude_weekdays", "exclude_period", "lacks_assessment")))
     if llm is None or is_followup:
         return {**rule_plan, "by": "rules", "injection": injection}
 
