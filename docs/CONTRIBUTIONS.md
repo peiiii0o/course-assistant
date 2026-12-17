@@ -53,12 +53,12 @@
 
 | 組員 | 實際負責 | 12/18 講解的模組／海報區塊 | 主要檔案或成果 | 貢獻比例 |
 |---|---|---|---|---|
-| 林軒宏 | 報告（12/16 nico 確認） | System 1 失敗與驗證（講稿見 `docs/DEMO_SCRIPTS.md`） | 待確認 | ?% |
+| 林軒宏 | 報告（12/17 確認） | System 1 失敗與驗證（講稿見 `docs/DEMO_SCRIPTS.md`） | 待確認 | ?% |
 | 陳沛慈 | 依第 1 節 petts9837-svg 的 git 紀錄：期中爬蟲與 `courses.db` 第一版、System 1 RAG、`VERIFICATION_LOG.md` 初版；期末 System 2 第一版、中英文介面切換、Router 分辨追問與否定條件（細項待本人確認） | 待確認 | `fju_list_scraper.py`、`fju_outline_fetcher.py`、`rag_core.py`、`src/i18n.py`、`src/router_agent.py`（追問／否定） | ?% |
 | 郭昭佑 | 依第 1 節 git 紀錄：System 2 大部分（agents、MCP servers、介面、測試、評估、文件） | 待確認 | 見第 1 節 | ?% |
-| 張齊祐 | 報告與海報（12/16 nico 確認） | 開場痛點與 KPI、結尾結果（講稿見 `docs/DEMO_SCRIPTS.md`） | 海報 | ?% |
+| 張齊祐 | 海報（12/17 確認） | 開場痛點與 KPI、結尾結果（講稿見 `docs/DEMO_SCRIPTS.md`） | 海報 | ?% |
 | **合計** | | | | **100%** |
 
-12/16 nico 的回覆：以第 1 節 git 紀錄為主，再加上張齊祐負責報告與海報、林軒宏負責報告。12/17 陳沛慈確認 petts9837-svg／peiiii0o 是她的帳號。**還沒確認**：陳沛慈負責的細項、12/18 架構和 Live Demo 誰講、四人比例。
+12/16 nico 的回覆：以第 1 節 git 紀錄為主，再加上張齊祐負責報告與海報、林軒宏負責報告。12/17 陳沛慈確認 petts9837-svg／peiiii0o 是她的帳號，並確認林軒宏負責報告、張齊祐負責海報。**還沒確認**：陳沛慈負責的細項、12/18 架構和 Live Demo 誰講、四人比例。
 
 確認人／日期：＿＿＿＿＿＿
