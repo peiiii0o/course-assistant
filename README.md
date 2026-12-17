@@ -168,11 +168,11 @@ Outlines already fetched for the 479 courses are reused. Raw JSON stays in `data
 | Member | Role (partly confirmed 2026-12-16) | Contribution |
 |---|---|---|
 | 林軒宏 | Report (System 1 failure analysis and verification, presented at the demo) | TBD |
-| 陳沛慈 | To be confirmed | TBD |
+| 陳沛慈 | Per git history (accounts petts9837-svg and peiiii0o): System 1 scrapers, first `courses.db` and RAG prototype, first VERIFICATION_LOG; first System 2 version, language toggle, follow-up and negation routing | TBD |
 | 郭昭佑 | Most of System 2 per git history: agents, MCP servers, UI, tests, evaluation, docs | TBD |
 | 張齊祐 | Report and poster | TBD |
 
-Git history (2026-12-15) shows two committing accounts: 郭昭佑 (34 commits, mostly System 2: agents, MCP servers, UI, tests, evaluation, docs) and petts9837-svg (11 commits: System 1 scrapers and RAG prototype, first System 2 version, language toggle, follow-up/negation routing). Work done outside git (manual checking, poster, slides, demo) does not appear there.
+Git history (2026-12-15) shows two committing accounts: 郭昭佑 (34 commits, mostly System 2: agents, MCP servers, UI, tests, evaluation, docs) and petts9837-svg, 陳沛慈's account (11 commits: System 1 scrapers and RAG prototype, first System 2 version, language toggle, follow-up/negation routing). Work done outside git (manual checking, poster, slides, demo) does not appear there.
 
 ## Feedback from the 12/18 demo fair
 

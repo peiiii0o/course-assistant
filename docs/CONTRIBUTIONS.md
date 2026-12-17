@@ -2,7 +2,7 @@
 
 > **狀態：草稿。** 下面的「git 紀錄」是實際從 `git log` 算出來的；「負責模組」「貢獻比例」**還沒有人確認**，AI 不可以自己填。
 > 全員確認後：把最後的表格抄到 `README.md` 的 *Team contribution*（英文）和期末簡報第 1 頁（公告要求「完整組員分工與貢獻比例表」），再把本檔標題的「草稿」拿掉。
-> 整理日期：2026-12-15（郭昭佑的 Mac，Claude 整理）；12/16 依 nico 回覆更新第 4 節
+> 整理日期：2026-12-15（郭昭佑的 Mac，Claude 整理）；12/16 依 nico 回覆更新第 4 節；12/17 陳沛慈確認 petts9837-svg、peiiii0o 是她的帳號
 
 ## 1. git 紀錄看得到什麼（2026-12-15，`main` 加上 TUF 分支）
 
@@ -11,7 +11,7 @@
 | git 帳號 | commit 數 | 新增行數（約） | 時間 | 主要碰過的檔案 |
 |---|---|---|---|---|
 | 郭昭佑（含 GitHub 帳號 NicoKuo 1 次） | 34 | 9,100 | 10/25–12/15 | System 2 幾乎全部：`src/app.py`、`src/router_agent.py`、`src/verifier.py`、`src/answer_agent.py`、`src/pipeline.py`、`src/en_query.py`、`src/tt_import.py`、`src/mcp_servers/` 三個 server、`tests/test_system2.py`、`fju_sync_full.py`、eval／benchmark 腳本、`KPI.md`、`MCP.md`、`README.md`、架構圖、海報 |
-| petts9837-svg（**不確定是哪位組員**） | 11 | 3,050 | 10/23–12/06 | 期中 System 1：`fju_list_scraper.py`、`fju_outline_fetcher.py`、`rag_core.py`、根目錄 `app.py`、`courses.db` 第一版、`VERIFICATION_LOG.md` 初版；期末：System 2 第一版（`system2/`，11/27）、中英文介面切換（`src/i18n.py`，12/04）、Router 分辨追問與否定條件（12/06） |
+| petts9837-svg（**陳沛慈**，12/17 確認；GitHub 帳號 peiiii0o 也是她的） | 11 | 3,050 | 10/23–12/06 | 期中 System 1：`fju_list_scraper.py`、`fju_outline_fetcher.py`、`rag_core.py`、根目錄 `app.py`、`courses.db` 第一版、`VERIFICATION_LOG.md` 初版；期末：System 2 第一版（`system2/`，11/27）、中英文介面切換（`src/i18n.py`，12/04）、Router 分辨追問與否定條件（12/06） |
 
 各檔案的 commit 人次（`git log --follow`）：
 
@@ -44,7 +44,7 @@
 
 ## 3. 要組員回答的問題
 
-1. **petts9837-svg 是誰的帳號？**（repo 現在在 `peiiii0o/course-assistant`）
+1. ~~petts9837-svg 是誰的帳號？~~ **陳沛慈**（12/17 確認）。repo 現在的 `peiiii0o/course-assistant` 也是她的帳號
 2. 每個人實際做了什麼？包括 git 以外的工作：找資料、人工核對答案、寫 VERIFICATION_LOG 案例、做海報／簡報／講稿、拍備用影片、找同學試用、12/18 顧攤。
 3. 12/18 每個人要講哪一塊？（公告：老師和評審會問每個人「自己參與開發的模組」，講的內容要跟這張表一致）
 4. 貢獻比例怎麼算？四個人加起來要 100%。
@@ -54,12 +54,11 @@
 | 組員 | 實際負責 | 12/18 講解的模組／海報區塊 | 主要檔案或成果 | 貢獻比例 |
 |---|---|---|---|---|
 | 林軒宏 | 報告（12/16 nico 確認） | System 1 失敗與驗證（講稿見 `docs/DEMO_SCRIPTS.md`） | 待確認 | ?% |
-| 陳沛慈 | 待確認 | 待確認 | 待確認 | ?% |
+| 陳沛慈 | 依第 1 節 petts9837-svg 的 git 紀錄：期中爬蟲與 `courses.db` 第一版、System 1 RAG、`VERIFICATION_LOG.md` 初版；期末 System 2 第一版、中英文介面切換、Router 分辨追問與否定條件（細項待本人確認） | 待確認 | `fju_list_scraper.py`、`fju_outline_fetcher.py`、`rag_core.py`、`src/i18n.py`、`src/router_agent.py`（追問／否定） | ?% |
 | 郭昭佑 | 依第 1 節 git 紀錄：System 2 大部分（agents、MCP servers、介面、測試、評估、文件） | 待確認 | 見第 1 節 | ?% |
 | 張齊祐 | 報告與海報（12/16 nico 確認） | 開場痛點與 KPI、結尾結果（講稿見 `docs/DEMO_SCRIPTS.md`） | 海報 | ?% |
-| petts9837-svg 的工作 | 依第 1 節 git 紀錄（爬蟲、System 1、System 2 第一版、中英切換、追問／否定判斷）；**帳號是哪位組員還沒確認** | | | |
 | **合計** | | | | **100%** |
 
-12/16 nico 的回覆：以第 1 節 git 紀錄為主，再加上張齊祐負責報告與海報、林軒宏負責報告。**還沒確認**：陳沛慈的部分、petts9837-svg 是誰、12/18 架構和 Live Demo 誰講、四人比例。
+12/16 nico 的回覆：以第 1 節 git 紀錄為主，再加上張齊祐負責報告與海報、林軒宏負責報告。12/17 陳沛慈確認 petts9837-svg／peiiii0o 是她的帳號。**還沒確認**：陳沛慈負責的細項、12/18 架構和 Live Demo 誰講、四人比例。
 
 確認人／日期：＿＿＿＿＿＿
