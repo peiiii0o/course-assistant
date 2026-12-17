@@ -6,6 +6,20 @@
 
 ---
 
+## 2026-12-18 00:20｜郭昭佑的 TUF 筆電｜Claude
+
+### 做了什麼（nico 要求：把 TUF 上的網站更新到 GitHub main 最新版）
+- TUF 已在 `main`，和 `origin/main` 同步（e723f36，12/17 22:10）。舊分支 `claude/project-thread-ycrdgu` 沒有 main 以外的 commit（已由 PR #1 合併），沒有未 commit 的改動；`.env`、`data/vector_index.npz` 都在。
+- `pip install -r requirements.txt`：沒有新套件要裝。
+- `pm2 restart course-assistant`（之前的程序是 12/17 13:31 啟動的舊程式碼）。tunnel（course-tunnel、solace-tunnel）沒動。
+- 確認：https://course.kuocy.com 回 200；`?demo=1` 側欄顯示「模式：LLM（llama-3.3-70b）、4,909 門、向量 4,909／關鍵字 4,909」。`courses.db` 是 115-1 全校 4,909 門，**沒有 115-2 資料**。
+- 程式和資料都沒改，沒跑測試、沒耗額度。
+
+### 之後再更新的步驟（TUF 上）
+`git pull` → `.venv\Scripts\python -m pip install -r requirements.txt` → `pm2 restart course-assistant`
+
+---
+
 ## 2026-12-16 13:40｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（nico 回覆分工：以 git 紀錄為主，張齊祐負責報告與海報、林軒宏負責報告；並要兩人的講稿）
