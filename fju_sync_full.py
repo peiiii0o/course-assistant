@@ -17,6 +17,8 @@ fju_sync_full.py：把整學期「全校」課程同步進資料庫（可中斷�
     data/full/courses_full.db   同步中的資料庫（只有整理後的資料表）
     data/full/outline_raw.db    每支 API 的原始 JSON（很大，不上傳 GitHub）
     data/courses_backup_<時間>.db  promote 前的 courses.db 備份
+其他學期加 --hy --ht（例如 --hy 115 --ht 2），會改用 data/full_115-2/，promote 寫到
+data/courses_115-2.db，完全不碰 115-1 的 courses.db 和 data/full/。
 已經抓過的 479 門課，原始 JSON 直接從 courses.db 複製，不重抓（加 --refetch-old 才重抓）。
 """
 
@@ -31,6 +33,13 @@ from pathlib import Path
 
 import requests
 
+try:
+    # 學校網站的憑證少送中繼憑證，certifi 驗不過；truststore 改用系統（macOS 鑰匙圈）驗證。沒裝就照舊。
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
 import fju_list_scraper as lister
 import fju_outline_fetcher as fetcher
 
@@ -44,6 +53,18 @@ SECONDS_PER_COURSE = 5 * (fetcher.SLEEP_SECONDS + 0.4)   # 5 支 API ＋ 間隔�
 MAX_CONSECUTIVE_FAILURES = 8                             # 連續失敗太多次（網站掛了或被擋）就停，不硬打
 MAX_TRIES_PER_COURSE = 3                                 # 同一門課失敗 3 次就跳過（例如官網沒有這門課的大綱）
 GITHUB_FILE_LIMIT_MB = 100
+DEFAULT_TERM = (115, 1)                                  # 線上網站用的學期：路徑維持原樣
+
+
+def _use_term(hy, ht):
+    """其他學期（例如 115-2）用自己的資料夾和資料庫，不碰 115-1 的同步暫存和 courses.db。"""
+    global FULL_DIR, WORK_DB, RAW_DB, LIVE_DB
+    if (hy, ht) == DEFAULT_TERM:
+        return
+    FULL_DIR = ROOT / "data" / f"full_{hy}-{ht}"
+    WORK_DB = FULL_DIR / "courses_full.db"
+    RAW_DB = FULL_DIR / "outline_raw.db"
+    LIVE_DB = ROOT / "data" / f"courses_{hy}-{ht}.db"   # promote 的目的地（data/ 不上傳）
 
 
 # ---------- 共用 ----------
@@ -270,7 +291,7 @@ def cmd_promote(args):
     _set_meta(work, promoted_at=datetime.now().isoformat(timespec="seconds"), courses=n, outlines=o)
     work.close()
 
-    tmp = ROOT / "courses.db.new"
+    tmp = LIVE_DB.with_name(LIVE_DB.name + ".new")
     if tmp.exists():
         tmp.unlink()
     out = sqlite3.connect(tmp)
@@ -290,9 +311,9 @@ def cmd_promote(args):
         backup = ROOT / "data" / f"courses_backup_{datetime.now():%Y%m%d_%H%M}.db"
         backup.parent.mkdir(exist_ok=True)
         shutil.copy2(LIVE_DB, backup)
-        print(f"舊的 courses.db 備份到 {backup.relative_to(ROOT)}")
+        print(f"舊的 {LIVE_DB.name} 備份到 {backup.relative_to(ROOT)}")
     tmp.replace(LIVE_DB)
-    print(f"courses.db 已更新：{n} 門課、{o} 份大綱，{size_mb:.1f} MB"
+    print(f"{LIVE_DB.relative_to(ROOT)} 已更新：{n} 門課、{o} 份大綱，{size_mb:.1f} MB"
           + (f"（新增 {len(new_ids - old_ids)} 門）" if old_ids else ""))
     if size_mb > GITHUB_FILE_LIMIT_MB * 0.9:
         print(f"⚠️ 檔案接近 GitHub 單檔 {GITHUB_FILE_LIMIT_MB} MB 上限，push 前先告訴組長。")
@@ -310,6 +331,7 @@ def main():
     p.add_argument("--min-coverage", type=float, default=0.97, help="promote 需要的大綱完成比例")
     p.add_argument("--force", action="store_true", help="promote 時略過「舊課程消失」的檢查")
     args = p.parse_args()
+    _use_term(args.hy, args.ht)
     {"count": cmd_count, "list": cmd_list, "outlines": cmd_outlines,
      "status": cmd_status, "promote": cmd_promote}[args.command](args)
 

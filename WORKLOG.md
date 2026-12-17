@@ -6,6 +6,23 @@
 
 ---
 
+## 2026-12-17 14:00｜郭昭佑的 Mac｜Claude
+
+### 做了什麼（nico：可以先在這台 Mac 爬 115-2，但先不放上網站）
+- `fju_sync_full.py`：
+  - 加 `truststore`（有裝才用）：學校憑證少送中繼憑證，Python 3.14 + certifi 驗不過；改用 macOS 鑰匙圈驗證。
+  - `--hy/--ht` 不是 115-1 時，改用 `data/full_115-2/`，promote 寫到 `data/courses_115-2.db`。**115-1 的路徑、`courses.db`、`data/full/` 都沒變**（`status` 照樣顯示 4909/4909）。
+- `tests/test_system2.py` 166/166。
+- 115-2 清單已抓：**4,576 門**（12/16 試探時 4,572，學校還在微調）→ `data/full_115-2/`。
+- 大綱在背景抓（`caffeinate -i python fju_sync_full.py outlines --hy 115 --ht 2 --hours 11`，紀錄 `data/full_115-2/outlines.log`），預估約 9 小時。中斷了重跑同一行會續抓。
+
+### 還沒做
+- 抓完後：`python fju_sync_full.py status --hy 115 --ht 2` 確認 ≥97%，再 `promote --hy 115 --ht 2` → `data/courses_115-2.db`。
+- 向量索引：`rag_core.py` 的索引路徑寫死 `data/vector_index.npz`，要先改成可指定，不然會蓋掉 115-1 的索引。耗 Cloudflare 額度，12/18 當天不要跑。
+- 網站學期切換：nico 說先不上線，12/18 後再談。沒有 push、沒動 TUF／course.kuocy.com。
+
+---
+
 ## 2026-12-16 23:50｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（nico 問：能不能加 115-2 下學期課程，資料要跟上學期一樣完整）
