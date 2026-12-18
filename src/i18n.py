@@ -14,6 +14,8 @@ import sqlite3
 from functools import lru_cache
 from pathlib import Path
 
+import terms
+
 DB_PATH = Path(os.environ.get("COURSES_DB", Path(__file__).resolve().parents[1] / "courses.db"))
 
 TEXT = {
@@ -64,10 +66,10 @@ TEXT = {
         "cmp_rows": ["教師", "學分", "修別", "開課班級", "上課時間", "授課語言", "評量"],
         "asked_as": "系統理解為：{q}",
         "menu_refresh": "重新整理畫面", "menu_demo": "開啟展示模式", "menu_demo_off": "關閉展示模式",
-        "menu_about_title": "關於",
+        "menu_about_title": "關於", "term_label": "學期",
         "menu_about": "輔大課程大綱選課助理（第 5 組）。資料來自輔大課程大綱系統，"
                       "每個回答都先和資料核對；資料裡沒有的就回答「查無資料」。"
-                      "目前收錄 115-1 學期全校課程。",
+                      "目前收錄 {terms} 學期全校課程（右上角可切換學期）。",
         "thinking": "查詢中…",
         "failed": "查詢失敗：{msg}",
         "quota": "今天的 AI 使用額度已用完，請稍後再試。",
@@ -161,10 +163,10 @@ TEXT = {
         "cmp_rows": ["Teacher", "Credits", "Type", "Class", "Time", "Language", "Assessment"],
         "asked_as": "Understood as: {q}",
         "menu_refresh": "Refresh", "menu_demo": "Open demo mode", "menu_demo_off": "Close demo mode",
-        "menu_about_title": "About",
+        "menu_about_title": "About", "term_label": "Term",
         "menu_about": "FJU course assistant (Group 05). Data comes from the FJU syllabus system; "
                       "every answer is checked against it, and questions the data can’t answer get “No data found”. "
-                      "It currently covers every FJU course in term 115-1.",
+                      "It currently covers every FJU course in term {terms} (switch terms at the top right).",
         "thinking": "Searching…",
         "failed": "Search failed: {msg}",
         "quota": "Today's AI quota is used up. Please try again later.",
@@ -268,11 +270,15 @@ def t(lang, key, **kw):
     return s.format(**kw) if kw else s
 
 
-@lru_cache(maxsize=1)
 def _en_names():
-    """課號 → 官方英文課名（唯讀開啟資料庫，只用來顯示）。"""
+    return _en_names_for(str(terms.db_path(DB_PATH)))
+
+
+@lru_cache(maxsize=4)
+def _en_names_for(db):
+    """課號 → 官方英文課名（唯讀開啟資料庫，只用來顯示）。每個學期各快取一份。"""
     try:
-        conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True)
         try:
             return {int(i): (n or "").strip() for i, n in conn.execute("SELECT jonCouSn, couENa FROM courses")}
         finally:

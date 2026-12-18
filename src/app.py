@@ -25,6 +25,7 @@ from pipeline import Assistant      # noqa: E402
 import verifier                     # noqa: E402
 import tt_import                    # noqa: E402
 import i18n                         # noqa: E402
+import terms                        # noqa: E402
 
 # Streamlit 只會重新執行 app.py，不一定重新載入 i18n.py：git pull 之後介面文字可能還是舊的（KeyError: 'tt_col'）。
 # i18n.py 改過就重新載入一次。
@@ -199,8 +200,33 @@ div[data-testid="stForm"] {{ border: 1px solid #d1d5db; border-radius: 10px; pad
 
 
 @st.cache_resource
-def get_hub():
-    return MCPHub()
+def get_hub(term=terms.DEFAULT):
+    # 每個學期一組 MCP Server 子程序（資料庫不同）；預設學期跟以前完全一樣
+    return MCPHub(env=terms.env(term))
+
+
+# ---------- 學期：網址 ?term=115-2 可直接開；之後用右上角的切換鈕 ----------
+# 對話、課表、快取都是各學期自己的（課號每學期不同），切換時先收起來，切回來再還原。
+TERM_KEYS = ["bot", "history", "my_tt", "tt_cache", "show_all_cache", "sync_result", "pending", "tt-cmp-pick"]
+TERMS = terms.available()
+if "term" not in st.session_state:
+    _q = st.query_params.get("term")
+    st.session_state.term = _q if _q in TERMS else terms.DEFAULT
+if st.session_state.term not in TERMS:            # 資料檔被拿掉了
+    st.session_state.term = terms.DEFAULT
+TERM = st.session_state.term
+terms.use(TERM)
+
+
+def switch_term(new):
+    stash = st.session_state.setdefault("_term_stash", {})
+    stash[TERM] = {k: st.session_state.pop(k) for k in TERM_KEYS if k in st.session_state}
+    st.session_state.update(stash.pop(new, {}))
+    st.session_state.term = new
+    if new == terms.DEFAULT:
+        st.query_params.pop("term", None)
+    else:
+        st.query_params["term"] = new
 
 
 @st.cache_resource
@@ -214,7 +240,7 @@ def get_system1():
         return None
 
 
-hub = get_hub()
+hub = get_hub(TERM)
 if "bot" not in st.session_state:
     st.session_state.bot = Assistant(hub=hub)
     st.session_state.history = []
@@ -321,7 +347,19 @@ table.ct.tt td { color: #111827 !important; }
 
 # ---------- 頁首 ----------
 _topnav = st.container(key="topnav")       # 往下捲動時固定在畫面上方（CSS 見 .st-key-topnav）
-_, find_col, tt_col, lang_col, menu_col = _topnav.columns([6, 3, 3, 3, 1], vertical_alignment="center")
+if len(TERMS) > 1:
+    _, term_col, find_col, tt_col, lang_col, menu_col = _topnav.columns([4, 3, 3, 3, 3, 1],
+                                                                         vertical_alignment="center")
+    if "term_pick" in st.session_state and st.session_state.term_pick is None:  # 再點一次已選的會取消選取
+        st.session_state.term_pick = TERM
+    with term_col:
+        _picked_term = st.segmented_control(t(LANG, "term_label"), TERMS, key="term_pick", default=TERM,
+                                            label_visibility="collapsed")
+    if _picked_term and _picked_term != TERM:
+        switch_term(_picked_term)
+        st.rerun()
+else:
+    _, find_col, tt_col, lang_col, menu_col = _topnav.columns([6, 3, 3, 3, 1], vertical_alignment="center")
 if "lang_pick" in st.session_state and st.session_state.lang_pick is None:  # 再點一次已選的選項會取消選取
     st.session_state.lang_pick = "English" if LANG == "en" else "中文"
 with lang_col:
@@ -348,11 +386,11 @@ with menu_col.popover("⋮", use_container_width=False):
         st.session_state.theme = "light" if DARK else "dark"
         st.rerun()
     _demo_on = st.query_params.get("demo") == "1"
-    _lang_q = "&lang=en" if LANG == "en" else ""
+    _lang_q = ("&lang=en" if LANG == "en" else "") + (f"&term={TERM}" if TERM != terms.DEFAULT else "")
     st.markdown(f'<a class="menu-link" href="?{"" if _demo_on else "demo=1"}{_lang_q}" target="_self">'
                 f'{t(LANG, "menu_demo_off" if _demo_on else "menu_demo")}</a>', unsafe_allow_html=True)
     st.markdown("---")
-    st.markdown(f'<div class="menu-about"><b>{t(LANG, "menu_about_title")}</b><br>{t(LANG, "menu_about")}</div>',
+    st.markdown(f'<div class="menu-about"><b>{t(LANG, "menu_about_title")}</b><br>{t(LANG, "menu_about", terms=", ".join(stats["terms"]))}</div>',
                 unsafe_allow_html=True)
 _tt_n = len(st.session_state.get("my_tt", []))
 if tt_col.button(t(LANG, "my_tt_n", n=_tt_n) if _tt_n else t(LANG, "my_tt"), key="tt-open",
@@ -412,7 +450,7 @@ if DEMO:
                         st.success(t(LANG, "sync_written", name=res["name"]) + "、".join(res["assessment_now"]))
                         st.caption(res.get("hint") or "")
         show_trace = st.toggle(t(LANG, "show_trace"), value=True)
-        s1 = get_system1()
+        s1 = get_system1() if TERM == terms.DEFAULT else None   # System 1 只有 115-1 的索引
         compare = st.toggle(t(LANG, "compare"), value=False, disabled=s1 is None,
                             help=None if s1 else t(LANG, "compare_help"))
         st.divider()

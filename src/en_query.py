@@ -15,6 +15,8 @@ import sqlite3
 from functools import lru_cache
 from pathlib import Path
 
+import terms
+
 DB_PATH = Path(os.environ.get("COURSES_DB", Path(__file__).resolve().parents[1] / "courses.db"))
 CJK = re.compile(r"[一-鿿]")
 DEPT_SUFFIX = re.compile(r"(學士後系|學程系|學程|系)?[一二三四五六七八九甲乙丙丁戊A-Za-z0-9]*$")
@@ -125,12 +127,16 @@ def _name_variants(en):
     return sorted(out, key=len, reverse=True), surname
 
 
-@lru_cache(maxsize=1)
 def _teachers():
-    """(英文姓名寫法 → 中文姓名) 與 (姓 → 中文姓名，只有姓唯一時才收)。"""
+    return _teachers_for(str(terms.db_path(DB_PATH)))
+
+
+@lru_cache(maxsize=4)
+def _teachers_for(db):
+    """(英文姓名寫法 → 中文姓名) 與 (姓 → 中文姓名，只有姓唯一時才收)。每個學期的資料庫各快取一份。"""
     full, by_surname = {}, {}
     try:
-        conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True)
         try:
             rows = []
             if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'names_en'").fetchone():
@@ -171,12 +177,16 @@ def sub_teachers(text):
     return re.sub(r"(?<![A-Za-z])(" + TITLE + r")\s+([A-Za-z][A-Za-z-]+)(?:'s)?(?![A-Za-z])", by_title, text, flags=re.I)
 
 
-@lru_cache(maxsize=1)
 def _names():
+    return _names_for(str(terms.db_path(DB_PATH)))
+
+
+@lru_cache(maxsize=4)
+def _names_for(db):
     """(英文名稱 → 中文) 對照：官方英文課名、英文系名。"""
     courses, depts = {}, {}
     try:
-        conn = sqlite3.connect(f"{DB_PATH.resolve().as_uri()}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True)
         try:
             for zh, en in conn.execute("SELECT TRIM(couCNa), TRIM(couENa) FROM courses"):
                 if zh and en and len(en) >= 4:

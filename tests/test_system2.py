@@ -645,6 +645,41 @@ check("單一評量、沒有其他條件 → 仍用 check_assessment", tool == "
 tr = Assistant(hub=hub, llm=None, log=False).ask("不要必修的課")
 check("否定詞在修別前面 → 仍說做不到", "沒辦法排除「必修」" in tr["answer"], tr["answer"][:30])
 
+print("37. 學期切換（115-2）：每個學期各自的資料庫，不會混到預設學期")
+import shutil as _sh, tempfile as _tf  # noqa: E401,E402
+import terms                            # noqa: E402
+from mcp_hub import MCPHub              # noqa: E402
+_tdir = Path(_tf.mkdtemp())
+_orig_data = terms.DATA
+terms.DATA = _tdir
+_tdb = _tdir / "courses_999-2.db"
+_sh.copy(FIXTURE_DB, _tdb)
+_c = _sq.connect(_tdb)
+_keep_sn = _c.execute("SELECT MIN(jonCouSn) FROM courses").fetchone()[0]
+_c.execute("UPDATE courses SET couENa = 'Next Term Test Course' WHERE jonCouSn = ?", (_keep_sn,))
+for _t in ("courses", "schedules", "outlines", "methods"):
+    _c.execute(f"DELETE FROM {_t} WHERE jonCouSn NOT IN (SELECT jonCouSn FROM courses ORDER BY jonCouSn LIMIT 30)")
+_c.commit()
+_n2 = _c.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
+_c.close()
+check("有 data/courses_<學期>.db 才出現在學期清單", terms.available() == [terms.DEFAULT, "999-2"], terms.available())
+check("預設學期不覆蓋 MCP Server 的環境變數", terms.env(terms.DEFAULT) == {})
+_orig_name = _i18n.course_name({"id": _keep_sn, "name": "x"}, "en")
+terms.use("999-2")
+check("切到其他學期 → 英文課名讀那個學期的資料庫",
+      _i18n.course_name({"id": _keep_sn, "name": "x"}, "en") == "Next Term Test Course")
+terms.use(terms.DEFAULT)
+check("切回預設學期 → 英文課名恢復", _i18n.course_name({"id": _keep_sn, "name": "x"}, "en") == _orig_name, _orig_name)
+_hub2 = MCPHub(env=terms.env("999-2"))
+_s2 = _hub2.read_resource("courses://stats")
+check(f"其他學期的 MCP Server 用自己的資料庫（{_n2} 門）", _s2["courses"] == _n2, _s2)
+check("其他學期沒有向量索引 → 只用關鍵字，不會讀到 115-1 的索引",
+      _hub2.call("index_status", {})["vector_indexed"] == 0, _hub2.call("index_status", {}))
+_hub2.close()
+check("預設學期的 MCP Server 不受影響", hub.read_resource("courses://stats")["courses"] > _n2)
+terms.DATA = _orig_data
+_sh.rmtree(_tdir, ignore_errors=True)
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

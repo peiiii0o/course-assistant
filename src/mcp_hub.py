@@ -40,8 +40,9 @@ def _data(result):
 
 
 class MCPHub:
-    def __init__(self, servers=None):
+    def __init__(self, servers=None, env=None):
         self.servers = servers or SERVERS
+        self.env = env or {}     # 例如其他學期：{"COURSES_DB": ..., "VECTOR_INDEX": ...}（見 terms.py）
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
@@ -57,7 +58,7 @@ class MCPHub:
         from fastmcp.client.transports import PythonStdioTransport
         for name, path in self.servers.items():
             transport = PythonStdioTransport(script_path=str(path), python_cmd=sys.executable,
-                                             env=dict(os.environ))
+                                             env={**os.environ, **self.env})
             client = Client(transport)
             await client.__aenter__()
             self.clients[name] = client

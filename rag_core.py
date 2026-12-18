@@ -42,7 +42,7 @@ def _load_env(path=Path(__file__).resolve().parent / ".env"):
 _load_env()
 
 DB_PATH = os.environ.get("COURSES_DB", "courses.db")
-INDEX_PATH = Path("data") / "vector_index.npz"
+INDEX_PATH = Path(os.environ.get("VECTOR_INDEX", Path("data") / "vector_index.npz"))   # 其他學期：VECTOR_INDEX=data/vector_index_115-2.npz
 LOG_PATH = Path("data") / "qa_log.jsonl"
 
 EMBED_MODEL = os.environ.get("CF_EMBED_MODEL", "@cf/baai/bge-m3")
