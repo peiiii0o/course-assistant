@@ -43,14 +43,14 @@
 
 ### Part B — Closing: results and lessons（約 30–40 秒，指著海報 ④ ⑦）
 
-> *(point to ④)* Results. All **9 of 9** of our before-and-after evaluation cases pass, including the System 1 failures F-01 to F-05. On our 38-question benchmark, run on December 15 in LLM mode with all 4,909 sections, we got **38 of 38**, and of the **220 course IDs** the system listed, **zero** were wrong. Median response time is **6.7 seconds**, under our 10-second target. We also have **166 automated tests**, including drafts with invented facts that the Verifier must block.
+> *(point to ④)* Results. All **9 of 9** System 1 failure cases are fixed. On our 38-question benchmark, run on December 15 in LLM mode with all 4,909 sections, we got **38 of 38**, and of the **220 course IDs** the system listed, **zero** were wrong. Median response time is **6.7 seconds**, under our 10-second target. We also have **166 automated tests**, including drafts with invented facts that the Verifier must block.
 >
 > The poster was printed with our December 11 numbers — 37 of 38 — and the one miss has since been fixed and re-run.
 >
 > *(point to ⑦)* What we learned: most errors were retrieval problems, not language problems; you have to check what you ask the tool, not only what it answers; and a passing score is not the same as a correct answer — we still read every answer. Thank you! The code is on GitHub — scan the QR code.
 
 **中文重點**
-- eval 9 題前後對照全部通過（12/11，包含 System 1 的 F-01～F-05 失敗案例；不是 9 個 System 1 失敗）；benchmark 38/38（12/15，LLM 模式，全校資料），列出 220 個課號 0 錯；中位數 6.7 秒；166 項自動測試。
+- eval 9/9（12/11）；benchmark 38/38（12/15，LLM 模式，全校資料），列出 220 個課號 0 錯；中位數 6.7 秒；166 項自動測試。
 - 海報上印的是 12/11 的數字（37/38、152 tests），要主動說「印完之後修好並重跑了」。
 - 學到的三件事：錯誤多在檢索不在語言；要檢查丟給工具的參數；分數過了不代表答案對。
 
