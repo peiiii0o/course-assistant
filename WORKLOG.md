@@ -6,6 +6,26 @@
 
 ---
 
+## 2026-12-18 16:50｜郭昭佑的 Mac｜Claude
+
+### 做了什麼（nico：把下學期課程用上去、直接更新 course.kuocy.com；週六前不 push GitHub）
+- **學期切換**（分支 `claude/project-thread-ohzbh3`，已併 main）：
+  - 新檔 `src/terms.py`：115-1＝`courses.db`＋`data/vector_index.npz`（跟以前一樣）；其他學期＝`data/courses_<學期>.db`＋`data/vector_index_<學期>.npz`，資料庫存在才出現在切換鈕。
+  - `src/mcp_hub.py`：`MCPHub(env=...)`，每個學期一組 MCP Server 子程序。
+  - `src/en_query.py`、`src/i18n.py`：英文姓名／課名對照依目前學期的資料庫（各學期各快取一份）。
+  - `src/app.py`：右上角學期切換（只有一個學期時不顯示，畫面跟以前一樣）；網址 `?term=115-2`；對話、課表、快取每學期各自保留；展示模式 System 1 對照只在 115-1。
+  - `rag_core.py`：索引路徑可用 `VECTOR_INDEX` 指定（建 115-2 索引不會蓋掉 115-1）。
+  - 測試第 37 節（7 項）：**179/179**。
+- 測試站：`COURSE_TERMS_DIR=<資料夾> streamlit run src/app.py --server.port 8510`，用部分 115-2 資料試過查詢、切換、英文。
+- **抓取卡住的原因**：Mac 用電池＋螢幕蓋著會一直進入睡眠（`pmset -g log` 看得到），`caffeinate -i` 擋不住。抓取改在終端機分頁跑（`data/full_115-2/fju_sync_115_2.py` 是分支版腳本的副本）。16:50 進度 783/4,576。
+
+### 還沒做
+- 抓完 → `python fju_sync_full.py status --hy 115 --ht 2`、`promote --hy 115 --ht 2` → `data/courses_115-2.db`。
+- 區網複製到 TUF（程式＋`data/courses_115-2.db`），重開 pm2。
+- 向量索引：`COURSES_DB=data/courses_115-2.db VECTOR_INDEX=data/vector_index_115-2.npz python rag_core.py build --incremental`（耗額度）。
+
+---
+
 ## 2026-12-17 14:00｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（nico：可以先在這台 Mac 爬 115-2，但先不放上網站）
