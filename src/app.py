@@ -26,6 +26,7 @@ import verifier                     # noqa: E402
 import tt_import                    # noqa: E402
 import i18n                         # noqa: E402
 import terms                        # noqa: E402
+import auth                         # noqa: E402
 
 # Streamlit 只會重新執行 app.py，不一定重新載入 i18n.py：git pull 之後介面文字可能還是舊的（KeyError: 'tt_col'）。
 # i18n.py 改過就重新載入一次。
@@ -246,6 +247,47 @@ if "bot" not in st.session_state:
     st.session_state.history = []
 bot = st.session_state.bot
 stats = hub.read_resource("courses://stats")
+TT_MAX = 12
+
+# ---------- 帳號（選用）：登入後課表、問答紀錄存到帳號裡（各學期分開）；沒登入一切照舊 ----------
+# 「記住我」：登入 token 放在瀏覽器 cookie，開新分頁或重新整理時用它找回帳號（資料庫只存 token 的雜湊）
+AUTH_COOKIE = "fju_auth"
+if "user" not in st.session_state:
+    st.session_state.user = None
+    if not st.session_state.get("_logged_out"):
+        try:
+            st.session_state.user = auth.session_user(st.context.cookies.get(AUTH_COOKIE))
+        except Exception as e:                  # 帳號資料庫壞掉也不能讓查課掛掉
+            print(f"[auth] 讀取登入狀態失敗：{e}", flush=True)
+USER = st.session_state.user
+ACCT_KEYS = ("my_tt", "history")
+
+
+def account_sync():
+    """登入時：這學期第一次 → 把帳號裡的課表、問答紀錄併進來；之後有變動就存回帳號。"""
+    u = st.session_state.get("user")
+    if not u:
+        return
+    try:
+        loaded = st.session_state.setdefault("_acct_loaded", set())
+        if TERM not in loaded:
+            loaded.add(TERM)
+            st.session_state.my_tt = auth.merge_ids(auth.load(u["id"], TERM, "my_tt", []),
+                                                    st.session_state.get("my_tt", []), TT_MAX)
+            st.session_state.history = auth.merge_history(auth.load(u["id"], TERM, "history", []),
+                                                          st.session_state.get("history", []))
+        saved = st.session_state.setdefault("_acct_saved", {})
+        for key in ACCT_KEYS:
+            val = st.session_state.get(key, [])
+            blob = json.dumps(auth.storable(val) if key == "history" else val, ensure_ascii=False)
+            if saved.get((u["id"], TERM, key)) != blob:
+                auth.save_raw(u["id"], TERM, key, blob)
+                saved[(u["id"], TERM, key)] = blob
+    except Exception as e:
+        print(f"[auth] 同步帳號資料失敗：{e}", flush=True)
+
+
+account_sync()       # 上一輪的變動（加課、問答）在這裡存；整頁最後也會再存一次
 
 ID_LINE = re.compile(r"^\s*-\s*\[(\d+)\]")
 ID_ANY = re.compile(r"\[(\d+)\]")
@@ -348,8 +390,8 @@ table.ct.tt td { color: #111827 !important; }
 # ---------- 頁首 ----------
 _topnav = st.container(key="topnav")       # 往下捲動時固定在畫面上方（CSS 見 .st-key-topnav）
 if len(TERMS) > 1:
-    _, term_col, find_col, tt_col, lang_col, menu_col = _topnav.columns([4, 3, 3, 3, 3, 1],
-                                                                         vertical_alignment="center")
+    _, term_col, find_col, tt_col, lang_col, acct_col, menu_col = _topnav.columns([2, 3, 3, 3, 3, 3, 1],
+                                                                                   vertical_alignment="center")
     if "term_pick" in st.session_state and st.session_state.term_pick is None:  # 再點一次已選的會取消選取
         st.session_state.term_pick = TERM
     with term_col:
@@ -359,7 +401,8 @@ if len(TERMS) > 1:
         switch_term(_picked_term)
         st.rerun()
 else:
-    _, find_col, tt_col, lang_col, menu_col = _topnav.columns([6, 3, 3, 3, 1], vertical_alignment="center")
+    _, find_col, tt_col, lang_col, acct_col, menu_col = _topnav.columns([3, 3, 3, 3, 3, 1],
+                                                                        vertical_alignment="center")
 if "lang_pick" in st.session_state and st.session_state.lang_pick is None:  # 再點一次已選的選項會取消選取
     st.session_state.lang_pick = "English" if LANG == "en" else "中文"
 with lang_col:
@@ -398,6 +441,36 @@ if tt_col.button(t(LANG, "my_tt_n", n=_tt_n) if _tt_n else t(LANG, "my_tt"), key
     st.session_state.tt_open = True
 if find_col.button(t(LANG, "find_btn"), key="find-open", use_container_width=True, type="primary"):
     st.session_state.find_open = True
+
+
+def do_logout():
+    for tok in (st.session_state.pop("_auth_token", None), st.context.cookies.get(AUTH_COOKIE)):
+        try:
+            auth.end_session(tok)
+        except Exception:
+            pass
+    # 共用電腦登出後不要留下這個帳號的課表和問答
+    for k in ("_term_stash", "_acct_loaded", "_acct_saved", "my_tt", "tt_cache", "show_all_cache", "tt-cmp-pick"):
+        st.session_state.pop(k, None)
+    st.session_state.history = []
+    st.session_state.bot.reset()
+    st.session_state.user = None
+    st.session_state._logged_out = True
+    st.session_state._cookie_set = ""          # 清掉瀏覽器的 cookie
+    st.session_state.auth_toast = t(LANG, "auth_logged_out")
+    st.rerun()
+
+
+if USER:
+    with acct_col.popover("👤 " + USER["email"].split("@")[0], use_container_width=True):
+        st.markdown(f'<div class="menu-about">{html.escape(t(LANG, "auth_logged_as", email=USER["email"]))}'
+                    f'<br>{t(LANG, "auth_saved_note")}</div>', unsafe_allow_html=True)
+        if st.button(t(LANG, "auth_logout"), key="acct-logout", use_container_width=True):
+            do_logout()
+elif acct_col.button(t(LANG, "acct_btn"), key="acct-open", use_container_width=True):
+    st.session_state.acct_open = True
+if st.session_state.get("auth_toast"):
+    st.toast(st.session_state.pop("auth_toast"))
 
 st.markdown(f"""
 <div class="topbar">
@@ -596,7 +669,6 @@ PERIOD_TIME = {"D1": "08:10–09:00", "D2": "09:10–10:00", "D3": "10:10–11:0
                "DN": "12:40–13:30", "D5": "13:40–14:30", "D6": "14:40–15:30", "D7": "15:40–16:30",
                "D8": "16:40–17:30", "E0": "17:40–18:30", "E1": "18:40–19:30", "E2": "19:35–20:20",
                "E3": "20:30–21:20", "E4": "21:25–22:10"}
-TT_MAX = 12
 
 
 def tt_ids():
@@ -867,12 +939,131 @@ def show_timetable():
     st.markdown(f'<div class="coverage">{t(LANG, "tt_note")}</div>', unsafe_allow_html=True)
 
 
+# ---------- 登入／註冊／忘記密碼（視窗） ----------
+AUTH_TABS = ["login", "signup", "forgot"]
+
+
+def auth_go(mode, note=None):
+    """換到另一個步驟（只重畫視窗）。"""
+    st.session_state.auth_mode = mode
+    st.session_state.pop("auth_tab", None)       # 讓上方分頁跟著換
+    if note:
+        st.session_state.auth_note = note
+    st.rerun(scope="fragment")
+
+
+def auth_done(u, remember, toast):
+    st.session_state.user = u
+    st.session_state.pop("_logged_out", None)
+    st.session_state._acct_loaded = set()         # 每個學期第一次進去時，把帳號裡的課表和問答併進來
+    if remember:
+        tok = auth.new_session(u["id"])
+        st.session_state._auth_token = tok
+        st.session_state._cookie_set = tok
+    for k in ("auth_mode", "auth_tab", "auth_email", "auth_note"):
+        st.session_state.pop(k, None)
+    st.session_state.auth_toast = toast
+    st.rerun()
+
+
+def auth_err(e):
+    code = getattr(e, "code", None)
+    if code in (auth.NO_USER, auth.BAD_PW) and st.session_state.get("auth_mode", "login") == "login":
+        code = "login"                            # 登入失敗不透露是哪一個錯（帳號存不存在）
+    st.error(t(LANG, f"auth_err_{code}") if code else t(LANG, "auth_err_server"))
+    if not code:
+        print(f"[auth] {e!r}", flush=True)
+
+
+def show_auth():
+    mode = st.session_state.get("auth_mode", "login")
+    note = st.session_state.pop("auth_note", None)
+    if mode in AUTH_TABS:
+        st.markdown(f'<div class="coverage">{t(LANG, "auth_intro")}</div>', unsafe_allow_html=True)
+        pick = st.segmented_control("mode", AUTH_TABS, default=mode, key="auth_tab",
+                                    format_func=lambda m: t(LANG, f"auth_tab_{m}"), label_visibility="collapsed")
+        if pick and pick != mode:
+            auth_go(pick)
+    if note:
+        st.info(note)
+    email = st.session_state.get("auth_email", "")
+    try:
+        if mode == "login":
+            with st.form("auth-login"):
+                em = st.text_input(t(LANG, "auth_email"), value=email, autocomplete="email")
+                pw = st.text_input(t(LANG, "auth_pw"), type="password", autocomplete="current-password")
+                remember = st.checkbox(t(LANG, "auth_remember"), value=True)
+                if st.form_submit_button(t(LANG, "auth_login_btn"), type="primary", use_container_width=True):
+                    try:
+                        auth_done(auth.login(em, pw), remember, t(LANG, "auth_welcome", email=auth.norm_email(em)))
+                    except auth.AuthError as e:
+                        if e.code != auth.UNVERIFIED:
+                            raise
+                        st.session_state.auth_email = auth.norm_email(em)
+                        auth_go("verify", t(LANG, "auth_unverified_note"))
+        elif mode == "signup":
+            with st.form("auth-signup"):
+                em = st.text_input(t(LANG, "auth_email"), value=email, autocomplete="email")
+                pw = st.text_input(t(LANG, "auth_pw"), type="password", autocomplete="new-password")
+                pw2 = st.text_input(t(LANG, "auth_pw2"), type="password", autocomplete="new-password")
+                if st.form_submit_button(t(LANG, "auth_signup_btn"), type="primary", use_container_width=True):
+                    if pw != pw2:
+                        st.error(t(LANG, "auth_pw_mismatch"))
+                    else:
+                        auth.register(em, pw)
+                        st.session_state.auth_email = auth.norm_email(em)
+                        auth_go("verify", t(LANG, "auth_sent", email=auth.norm_email(em)))
+        elif mode == "verify":
+            if not auth.mail_configured():
+                st.caption(t(LANG, "auth_no_mail"))
+            with st.form("auth-verify"):
+                st.text_input(t(LANG, "auth_email"), value=email, disabled=True)
+                code = st.text_input(t(LANG, "auth_code"), max_chars=6)
+                if st.form_submit_button(t(LANG, "auth_verify_btn"), type="primary", use_container_width=True):
+                    auth_done(auth.verify(email, code), True, t(LANG, "auth_welcome", email=email))
+            a, b = st.columns(2)
+            if a.button(t(LANG, "auth_resend"), key="auth-resend", use_container_width=True):
+                auth.resend_verify(email)
+                st.success(t(LANG, "auth_resent"))
+            if b.button(t(LANG, "auth_back"), key="auth-back", use_container_width=True):
+                auth_go("login")
+        elif mode == "forgot":
+            with st.form("auth-forgot"):
+                em = st.text_input(t(LANG, "auth_email"), value=email, autocomplete="email")
+                if st.form_submit_button(t(LANG, "auth_forgot_btn"), type="primary", use_container_width=True):
+                    auth.request_reset(em)
+                    st.session_state.auth_email = auth.norm_email(em)
+                    auth_go("reset", t(LANG, "auth_sent", email=auth.norm_email(em)))
+        elif mode == "reset":
+            if not auth.mail_configured():
+                st.caption(t(LANG, "auth_no_mail"))
+            with st.form("auth-reset"):
+                st.text_input(t(LANG, "auth_email"), value=email, disabled=True)
+                code = st.text_input(t(LANG, "auth_code"), max_chars=6)
+                pw = st.text_input(t(LANG, "auth_new_pw"), type="password", autocomplete="new-password")
+                pw2 = st.text_input(t(LANG, "auth_pw2"), type="password", autocomplete="new-password")
+                if st.form_submit_button(t(LANG, "auth_reset_btn"), type="primary", use_container_width=True):
+                    if pw != pw2:
+                        st.error(t(LANG, "auth_pw_mismatch"))
+                    else:
+                        auth_done(auth.reset_password(email, code, pw), True, t(LANG, "auth_reset_done"))
+            if st.button(t(LANG, "auth_back"), key="auth-back2"):
+                auth_go("forgot")
+    except auth.AuthError as e:
+        auth_err(e)
+    except Exception as e:                       # 資料庫出問題：顯示訊息，不讓頁面掛掉（st.rerun 不是 Exception，不會被吃掉）
+        auth_err(e)
+
+
 timetable_dialog = st.dialog(t(LANG, "my_tt"), width="large")(show_timetable)
 find_dialog = st.dialog(t(LANG, "find_title"), width="large")(show_find)
+auth_dialog = st.dialog(t(LANG, "acct_title"))(show_auth)
 if st.session_state.pop("tt_open", False):
     timetable_dialog()
 elif st.session_state.pop("find_open", False):
     find_dialog()
+elif st.session_state.pop("acct_open", False):
+    auth_dialog()
 
 
 def render_result(tr, courses, k=0):
@@ -1196,3 +1387,14 @@ for item in queue:
                              target.scrollIntoView({{behavior: 'smooth', block: 'start'}}); }}
             }}, 700);
             </script>""", height=0)
+
+# ---------- 帳號：存這一輪的變動；登入／登出後寫入或清掉瀏覽器的「記住我」cookie ----------
+account_sync()
+_ck = st.session_state.pop("_cookie_set", None)
+if _ck is not None:
+    _age = auth.SESSION_DAYS * 86400 if _ck else 0
+    components.html(f"""<script>
+    const p = window.parent;
+    const sec = p.location.protocol === 'https:' ? '; Secure' : '';
+    p.document.cookie = '{AUTH_COOKIE}={_ck}; path=/; max-age={_age}; SameSite=Lax' + sec;
+    </script>""", height=0)

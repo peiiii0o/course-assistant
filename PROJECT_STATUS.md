@@ -39,7 +39,7 @@
 | 項目 | 狀態 |
 |---|---|
 | System 2 程式 | ✅ 完成，持續加強中 |
-| 自動測試 | ✅ **179 項全過**（12/18 加學期切換；之前 166）（`tests/test_system2.py`，不需金鑰；12/11，12/15 Mac 重跑一樣） |
+| 自動測試 | ✅ **209 項全過**（12/18 加帳號 30 項，分支 `claude/login-email`；學期切換 179；之前 166）（`tests/test_system2.py`，不需金鑰；12/11，12/15 Mac 重跑一樣） |
 | 分工表 | ⚠️ 部分確認（12/16 nico）：以 git 紀錄為主，林軒宏＝報告、張齊祐＝海報（12/17 確認）；petts9837-svg／peiiii0o 是陳沛慈（12/17 確認）。比例還沒定 → `docs/CONTRIBUTIONS.md`、README 比例 TBD |
 | 12/18 講稿 | 張齊祐（開場痛點＋結尾結果）、林軒宏（System 1 失敗與驗證）的英文講稿＋中文重點＋可能被問的問題 → `docs/DEMO_SCRIPTS.md` |
 | 全校資料 LLM 實測 | eval 9/9（12/11，中位數 6.02 秒）；**benchmark 38/38（12/15 重跑，全部 LLM 模式）**，220 個課號 0 錯，中位數 6.73 秒、最慢 13.98 秒，Verifier 攔 9 份草稿（6 份只刪句子）→ `docs/benchmark_system2.md` |
@@ -49,6 +49,7 @@
 | 離線模式 | ✅ eval 9/9、benchmark 38/38 → `docs/*_offline.md` |
 | 全校資料同步 | ✅ **12/09 已 promote**：`courses.db` 現在是 115-1 全校 4,909 門（大綱 4,909 份）。舊的 479 門版本備份在 `data/courses_479_before_promote_20261209.db` 和 `data/courses_backup_20261209_2301.db`（也在 git 歷史裡）。✅ 向量索引 12/09 已補建完成（4,909 門全部有向量） |
 | 115-2 下學期資料 | 🔄 清單 4,576 門；大綱在郭昭佑的 Mac 抓中（12/18 16:50 為 783 門）→ `data/full_115-2/`。介面學期切換已做好（179 項測試），抓完 promote 成 `data/courses_115-2.db` 就會出現；向量索引另建 |
+| 登入／註冊（email） | 🔄 分支 `claude/login-email`（worktree `.worktrees/login`）已做好、測過，還沒併 main、沒 push。寄件信箱還沒設定（沒設定時驗證碼印在終端機）→ WORKLOG 12/18 19:40 |
 | 海報、簡報、講稿、備用影片 | ✅ 海報 12/09 已更新數字與架構圖並重新輸出 PDF（用 479 門的 12/09 實測數字）；**簡報、講稿數字還沒改**（不在 repo，要在郭昭佑的 Claude 帳號裡改） |
 
 ## 4. 功能清單
@@ -59,7 +60,8 @@
 - **同名課分班**：例如「程式設計概論」9 個班，會全部列出，並寫出學分分布。
 - **追問**：「那它在星期幾上課？」會接著上一輪的課；上一輪有多門課時會反問是哪一門。
 - **比較與衝堂**：「749446 和 743463 有沒有衝堂？」「吳周駿和蔡明志的程式設計概論有沒有衝堂」「比較這兩門」。同名課有多個班時不猜，列出選項請學生指定。
-- **我的課表**：回答下方「＋ 加入課表」，右上角「我的課表」顯示週課表（衝堂標紅）、總學分、「比較這幾門」。只存在這次瀏覽，重新整理就會清空。
+- **我的課表**：回答下方「＋ 加入課表」，右上角「我的課表」顯示週課表（衝堂標紅）、總學分、「比較這幾門」。沒登入時只存在這次瀏覽，重新整理就會清空；登入後存在帳號裡。
+- **登入／註冊（選用）**：右上角「登入／註冊」，email 註冊要輸入寄到信箱的驗證碼；有忘記密碼、記住我（30 天）。登入後課表和問答紀錄存到帳號（每學期分開），換電腦也看得到。
 - **英文提問**："Electives with 3 or more credits on Friday evening" 等，由規則轉成中文條件（不靠 LLM，離線也能用）；英文老師姓名也可以（「Jing-Tean Sheu」「Professor Sheu」）。
 - **中英文介面**：右上角切換；網址加 `?lang=en` 直接開英文版。
 - **官方大綱連結**：每個課號都連到 outline.fju.edu.tw 那門課的大綱（中文版 `/1028`、英文版 `/1033`）。
@@ -88,6 +90,7 @@
 | `src/pipeline.py` | 問答流程：Guard → Router → MCP 工具 → Answer → Verifier |
 | `src/router_agent.py` / `answer_agent.py` / `verifier.py` | 三個 agent |
 | `src/en_query.py` | 英文問題 → 中文條件 |
+| `src/auth.py` | 帳號：註冊、驗證碼寄信、登入、記住我、存課表與問答（`data/users.db`） |
 | `src/i18n.py` | 介面中英文字與對照表（**新增文字一定要中英兩份都加**） |
 | `src/mcp_hub.py` | MCP client，啟動並連接三個 server |
 | `src/mcp_servers/` | 三個 MCP server |
@@ -146,6 +149,7 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 8 | 找 3–5 位同學試用，記下他們怎麼問、哪裡卡住（報告素材） | 全員 | 1/7 前 |
 | 9 | **12/18 當天記回饋**：評審、老師、同學說的話和發現的問題記進 `docs/FEEDBACK_1218.md` 第 1 張表，並記下當天早上的 commit（簡報要標架構調整處）；之後修的時候填 Before/After（簡報評分核心） | 全員 | 12/18 起 |
 | 10 | 12/18 早上確認 TUF 筆電開著、course.kuocy.com 打得開（備援）；要不要放 `.env` 讓它用 LLM，要考慮公開網址會吃額度 | 郭昭佑 | 12/18 |
+| 12 | **登入功能上線前**：準備寄件 Gmail 的應用程式密碼填進 `.env`（欄位見 `.env.example`）；12/19 後把 `claude/login-email` 併回 main、push，再更新 TUF | nico＋Claude | 12/19 後 |
 | 11 | **115-2 下學期資料**：大綱抓完後 promote 到 `data/courses_115-2.db`、讓向量索引可指定路徑再建索引、網站加學期切換（12/18 後，先問 nico） | 郭昭佑＋Claude | 12/18 後 |
 
 ## 8. 注意事項（一定要看）
@@ -201,4 +205,5 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 12/11 | 郭昭佑＋Claude | 修 F-04 多門課評量會猜（逐門補查＋Verifier 規則 8–10）、全校資料的課名誤判、清單少列；介面：導覽列固定、列表每列加入課表、課表搜尋與一次貼多個課號、比較後捲到結果、自選要比較的課（最多 5 門）；修 git pull 後介面文字 KeyError；152 項測試；全校 eval 9/9、benchmark 37/38 |
 | 12/15 | nico＋Claude | 網站架在 nico 的 TUF 筆電：https://course.kuocy.com（Cloudflare Tunnel＋pm2，程式碼沒改；目前沒 `.env`，離線模式）。細節見 WORKLOG |
 | 12/15 | 郭昭佑＋Claude | 依老師繳交公告檢查 repo：分工表草稿（`docs/CONTRIBUTIONS.md`，從 git 紀錄整理，比例待確認）、12/18 回饋紀錄表（`docs/FEEDBACK_1218.md`）、README 安裝步驟；海報 QR 驗證可開；benchmark LLM 模式重跑 38/38；程式沒改 |
+| 12/18 | nico＋Claude | 登入／註冊（email 驗證碼、忘記密碼、記住我、課表與問答存到帳號）；分支 `claude/login-email`，209 項測試；未 push |
 | 12/16 | 郭昭佑＋Claude | 分工表依 nico 回覆更新（張齊祐報告與海報、林軒宏報告，其餘待確認）；新增張齊祐、林軒宏 12/18 講稿 `docs/DEMO_SCRIPTS.md` |

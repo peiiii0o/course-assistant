@@ -680,6 +680,84 @@ check("預設學期的 MCP Server 不受影響", hub.read_resource("courses://st
 terms.DATA = _orig_data
 _sh.rmtree(_tdir, ignore_errors=True)
 
+print("\n== 帳號：email 註冊、驗證碼、登入、忘記密碼、記住登入、存課表與問答 ==")
+import re                       # noqa: E402
+import tempfile as _tf          # noqa: E402
+_adir = _tf.mkdtemp()
+os.environ["USERS_DB"] = str(Path(_adir) / "users.db")
+import auth                     # noqa: E402
+_mail = []
+auth.send_mail = lambda to, subj, body: _mail.append((to, body))
+_code = lambda: re.search(r"\b(\d{6})\b", _mail[-1][1]).group(1)
+
+
+def _err(fn, *a):
+    try:
+        fn(*a)
+    except auth.AuthError as e:
+        return e.code
+    return None
+
+
+check("email 格式不對 → 不能註冊", _err(auth.register, "not-an-email", "password1") == auth.BAD_EMAIL)
+check("密碼太短 → 不能註冊", _err(auth.register, "s1@test.edu", "short") == auth.SHORT_PW)
+auth.register("  S1@Test.EDU ", "password1")
+check("註冊會寄驗證碼到小寫後的 email", _mail and _mail[-1][0] == "s1@test.edu", _mail[-1:])
+check("驗證前不能登入", _err(auth.login, "s1@test.edu", "password1") == auth.UNVERIFIED)
+check("60 秒內不能重寄", _err(auth.resend_verify, "s1@test.edu") == auth.WAIT)
+_c = _code()
+check("驗證碼錯 → 不通過", _err(auth.verify, "s1@test.edu", "000000" if _c != "000000" else "111111") == auth.BAD_CODE)
+_u = auth.verify("s1@test.edu", _c)
+check("驗證碼對 → 帳號啟用", _u["email"] == "s1@test.edu")
+check("同一組驗證碼不能再用", _err(auth.verify, "s1@test.edu", _c) == auth.BAD_CODE)
+check("已註冊的 email 不能再註冊", _err(auth.register, "s1@test.edu", "password2") == auth.TAKEN)
+check("密碼錯 → 不能登入", _err(auth.login, "s1@test.edu", "wrongpass") == auth.BAD_PW)
+check("密碼對 → 登入（email 不分大小寫）", auth.login("S1@test.edu", "password1")["id"] == _u["id"])
+_conn = __import__("sqlite3").connect(os.environ["USERS_DB"])
+check("資料庫不存明碼密碼和驗證碼", "password1" not in str(_conn.execute("SELECT * FROM users").fetchall()))
+_tok = auth.new_session(_u["id"])
+check("記住我：token 找得回帳號", auth.session_user(_tok) == _u)
+check("token 不在資料庫裡（只存雜湊）", _tok not in str(_conn.execute("SELECT * FROM sessions").fetchall()))
+check("亂打的 token 找不到帳號", auth.session_user("nope") is None and auth.session_user(None) is None)
+auth.end_session(_tok)
+check("登出後 token 失效", auth.session_user(_tok) is None)
+# 驗證碼錯太多次
+auth.register("s2@test.edu", "password1")
+for _ in range(auth.CODE_TRIES):
+    _e = _err(auth.verify, "s2@test.edu", "999999" if _code() != "999999" else "888888")
+check("驗證碼錯 5 次 → 要重寄", _e == auth.TOO_MANY and _err(auth.verify, "s2@test.edu", _code()) == auth.TOO_MANY)
+# 忘記密碼
+check("沒註冊的 email 不能重設密碼", _err(auth.request_reset, "nobody@test.edu") == auth.NO_USER)
+_tok = auth.new_session(_u["id"])
+auth.request_reset("s1@test.edu")
+auth.reset_password("s1@test.edu", _code(), "newpassword")
+check("重設密碼後用新密碼登入", auth.login("s1@test.edu", "newpassword")["id"] == _u["id"])
+check("重設密碼後舊密碼不能用", _err(auth.login, "s1@test.edu", "password1") == auth.BAD_PW)
+check("重設密碼後其他裝置登出", auth.session_user(_tok) is None)
+# 寄信失敗不能讓介面掛掉，也不能留下用不了的驗證碼
+def _boom(*a):
+    raise OSError("smtp down")
+auth.send_mail = _boom
+check("寄信失敗 → 回傳 mail_fail", _err(auth.register, "s3@test.edu", "password1") == auth.MAIL_FAIL)
+check("寄信失敗 → 沒有建立帳號", _conn.execute("SELECT 1 FROM users WHERE email='s3@test.edu'").fetchone() is None)
+auth.send_mail = lambda to, subj, body: _mail.append((to, body))
+# 課表、問答紀錄：每學期分開
+_turn = {"trace": bot.ask("星期五晚上有什麼選修課"), "q_en": None}
+auth.save(_u["id"], "115-1", "my_tt", ["749446"])
+auth.save(_u["id"], "115-1", "history", auth.storable([_turn]))
+check("課表存得回來", auth.load(_u["id"], "115-1", "my_tt") == ["749446"])
+check("問答紀錄存得回來（JSON 來回一樣）", auth.load(_u["id"], "115-1", "history") == [_turn])
+check("其他學期是空的", auth.load(_u["id"], "115-2", "my_tt", []) == [])
+check("登入時合併課表：不重複、帳號裡的在前、最多 12 門",
+      auth.merge_ids(["1", "2"], ["2", "3"], 12) == ["1", "2", "3"]
+      and len(auth.merge_ids([str(i) for i in range(10)], [str(i) for i in range(10, 20)], 12)) == 12)
+check("登入時合併問答：同一輪不重複", auth.merge_history([_turn], [_turn, {"q": "x", "import": []}])
+      == [_turn, {"q": "x", "import": []}])
+check("問答紀錄只存最後 50 輪", len(auth.storable([{"q": i} for i in range(80)])) == auth.HISTORY_MAX)
+check("存不進 JSON 的問答跳過", auth.storable([{"q": 1}, {"q": object()}]) == [{"q": 1}])
+_conn.close()
+__import__("shutil").rmtree(_adir, ignore_errors=True)
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)
