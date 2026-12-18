@@ -40,7 +40,7 @@
 |---|---|
 | System 2 程式 | ✅ 完成，持續加強中 |
 | 自動測試 | ✅ **166 項全過**（`tests/test_system2.py`，不需金鑰；12/11，12/15 Mac 重跑一樣） |
-| 分工表 | ⚠️ 部分確認（12/16 nico）：以 git 紀錄為主，張齊祐＝報告與海報、林軒宏＝報告。陳沛慈、petts9837-svg 是誰、比例還沒定 → `docs/CONTRIBUTIONS.md`、README 比例 TBD |
+| 分工表 | ⚠️ 部分確認（12/16 nico）：以 git 紀錄為主，林軒宏＝報告、張齊祐＝海報（12/17 確認）；petts9837-svg／peiiii0o 是陳沛慈（12/17 確認）。比例還沒定 → `docs/CONTRIBUTIONS.md`、README 比例 TBD |
 | 12/18 講稿 | 張齊祐（開場痛點＋結尾結果）、林軒宏（System 1 失敗與驗證）的英文講稿＋中文重點＋可能被問的問題 → `docs/DEMO_SCRIPTS.md` |
 | 全校資料 LLM 實測 | eval 9/9（12/11，中位數 6.02 秒）；**benchmark 38/38（12/15 重跑，全部 LLM 模式）**，220 個課號 0 錯，中位數 6.73 秒、最慢 13.98 秒，Verifier 攔 9 份草稿（6 份只刪句子）→ `docs/benchmark_system2.md` |
 | LLM 模式 eval | ✅ 9/9（12/09，479 門資料，中位數 4.27 秒，最慢 10.40 秒）→ `docs/eval_system2.md` |

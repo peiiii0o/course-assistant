@@ -619,6 +619,32 @@ check("用星期、節次縮小同名課", all(r["status"] in ("one", "many") fo
       and all(1 in {d for d, _ in tt_import._slots(c)} for c in _r[0]["courses"])
       and len(_r[0]["courses"]) < _n, [(r["status"], len(r["courses"])) for r in _r])
 
+print("36. 否定詞的位置與多項評量（2026-12-17 線上實測：「哪些通識沒有期中期末考」被當成「排除通識」）")
+_meth = {}
+_db = _sq.connect(f"{FIXTURE_DB.as_uri()}?mode=ro", uri=True)
+for sn, item in _db.execute("SELECT jonCouSn, method_name FROM methods WHERE mName = '學習評量'"):
+    _meth.setdefault(sn, []).append(item)
+_db.close()
+
+
+def _lacks(sn, *kws):
+    return sn in _meth and not any(k in i for k in kws for i in _meth[sn])
+
+
+for q, n in {
+    "哪些通識沒有期中期末考": sum(1 for sn in _type if _type[sn] == "通識" and _lacks(sn, "期中考", "期末考")),
+    "沒有期中考也沒有期末考的課": sum(1 for sn in _type if _lacks(sn, "期中考", "期末考")),
+    "選修課沒有期末考": sum(1 for sn in _type if _type[sn] == "選修" and _lacks(sn, "期末考")),
+    "星期五沒有期中考的課": sum(1 for sn in _type if _has(sn, {"5"}) and _lacks(sn, "期中考")),
+}.items():
+    tr = Assistant(hub=hub, llm=None, log=False).ask(q)
+    check(f"「{q}」→ 共 {n} 門", tr["answer"].startswith(f"共 {n} 門") and tr["verified"],
+          ([(e["tool"], e["args"]) for e in tr["evidence"]], tr["answer"][:40]))
+tool, args = first_call(Assistant(hub=hub, llm=None, log=False).ask("哪些課沒有期末考？"))
+check("單一評量、沒有其他條件 → 仍用 check_assessment", tool == "check_assessment", (tool, args))
+tr = Assistant(hub=hub, llm=None, log=False).ask("不要必修的課")
+check("否定詞在修別前面 → 仍說做不到", "沒辦法排除「必修」" in tr["answer"], tr["answer"][:30])
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

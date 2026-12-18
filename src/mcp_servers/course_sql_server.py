@@ -111,6 +111,7 @@ def filter_courses(
     language: Optional[str] = None,
     classify: Optional[str] = None,
     programming: Optional[bool] = None,
+    lacks_assessment: Optional[list[str]] = None,
     limit: int = 30,
 ) -> dict:
     """依結構化條件篩選課程。所有條件都是選填，會以 AND 組合。
@@ -136,6 +137,8 @@ def filter_courses(
         language: 授課語言，例如「全英文」「中英文」「中文」。
         classify: 官方分類，例如「程式設計類」「遠距教學類」「全英-專業學科類」。
         programming: 是否為官方「程式設計類」課程；False＝非程式課。
+        lacks_assessment: 官方「學習評量」清單裡「都沒有」這些項目的課，例如「通識、沒有期中考也沒有期末考」
+            ＝ req_type=通識, lacks_assessment=["期中考", "期末考"]。只比較有評量清單的課；沒列出不代表一定不考。
         limit: 最多回傳幾門（1–100），預設 30。
     """
     where, params = [], []
@@ -174,8 +177,26 @@ def filter_courses(
     if cond:
         where.append(f"NOT EXISTS (SELECT 1 FROM schedules s2 WHERE s2.jonCouSn = c.jonCouSn AND {cond})")
         params.extend(cparams)
+    basis = None
+    if lacks_assessment:
+        with _conn() as conn:
+            for kw in lacks_assessment:
+                if not conn.execute("SELECT 1 FROM methods WHERE mName = '學習評量' AND method_name LIKE ? LIMIT 1",
+                                    [f"%{kw}%"]).fetchone():
+                    # 清單裡根本沒有這個項目名稱（例如「期末報告」）：「沒有」會變成全部的課，不能這樣判斷
+                    return {"count": 0, "returned": 0, "truncated": False, "courses": [], "note": NO_DATA,
+                            "basis": f"官方『學習評量』清單沒有「{kw}」這個項目，無法判斷哪些課沒有"}
+        where.append("c.jonCouSn IN (SELECT jonCouSn FROM methods WHERE mName = '學習評量')")
+        for kw in lacks_assessment:
+            where.append("c.jonCouSn NOT IN (SELECT jonCouSn FROM methods WHERE mName = '學習評量' "
+                         "AND method_name LIKE ?)")
+            params.append(f"%{kw}%")
+        basis = "官方『學習評量』清單；清單沒列出不代表一定沒有該項評量"
     with _conn() as conn:
-        return _result(conn, " AND ".join(where), params, limit)
+        out = _result(conn, " AND ".join(where), params, limit)
+    if basis:
+        out["basis"] = basis
+    return out
 
 
 @mcp.tool()

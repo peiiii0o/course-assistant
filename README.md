@@ -165,14 +165,14 @@ Outlines already fetched for the 479 courses are reused. Raw JSON stays in `data
 
 > **Partly confirmed (2026-12-16).** The report and poster roles of 林軒宏 and 張齊祐 are confirmed; 陳沛慈's role, who the petts9837-svg account belongs to, and all percentages are still pending until all four members agree. The evidence from git history and the open questions are in [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md).
 
-| Member | Role (partly confirmed 2026-12-16) | Contribution |
+| Member | Role (partly confirmed 2026-12-17) | Contribution |
 |---|---|---|
-| 林軒宏 | Report (System 1 failure analysis and verification, presented at the demo) | TBD |
-| 陳沛慈 | To be confirmed | TBD |
+| 林軒宏 | Report | TBD |
+| 陳沛慈 | Per git history (accounts petts9837-svg and peiiii0o): System 1 scrapers, first `courses.db` and RAG prototype, first VERIFICATION_LOG; first System 2 version, language toggle, follow-up and negation routing | TBD |
 | 郭昭佑 | Most of System 2 per git history: agents, MCP servers, UI, tests, evaluation, docs | TBD |
-| 張齊祐 | Report and poster | TBD |
+| 張齊祐 | Poster | TBD |
 
-Git history (2026-12-15) shows two committing accounts: 郭昭佑 (34 commits, mostly System 2: agents, MCP servers, UI, tests, evaluation, docs) and petts9837-svg (11 commits: System 1 scrapers and RAG prototype, first System 2 version, language toggle, follow-up/negation routing). Work done outside git (manual checking, poster, slides, demo) does not appear there.
+Git history (2026-12-15) shows two committing accounts: 郭昭佑 (34 commits, mostly System 2: agents, MCP servers, UI, tests, evaluation, docs) and petts9837-svg, 陳沛慈's account (11 commits: System 1 scrapers and RAG prototype, first System 2 version, language toggle, follow-up/negation routing). Work done outside git (manual checking, poster, slides, demo) does not appear there.
 
 ## Feedback from the 12/18 demo fair
 
