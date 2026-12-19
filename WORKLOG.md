@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-19 13:00｜郭昭佑的 Mac｜Claude
+
+### 做了什麼
+- 115-2 大綱**全部抓完：4,576／4,576，0 門失敗**（12/17 14:00 開始，中間 Mac 多次睡眠；最後用 `data/full_115-2/run_loop.sh` 斷線自動續抓）。
+- `promote --hy 115 --ht 2` → `data/courses_115-2.db`（4,576 門、4,576 份大綱、29.0 MB）。`courses.db`（115-1）沒動。
+- 用分支程式在 Mac 測試站（port 8510）實測：115-2 問「程式設計概論有哪些班？」→ 5 班、開課班級齊全、通過 Verifier（LLM 模式 5.7 秒）；115-1 照舊 4,909 門。
+- 分支併入 origin/main（c566ac4），WORKLOG 衝突兩邊都留。
+
+### 還沒做
+- TUF：用區網傳 git bundle＋`data/courses_115-2.db`，TUF 上合併、`pm2 restart course-assistant`。
+- 115-2 向量索引還沒建（耗 Cloudflare 額度，跟線上網站共用）；沒建之前 115-2 只用關鍵字搜尋：
+  `COURSES_DB=data/courses_115-2.db VECTOR_INDEX=data/vector_index_115-2.npz python rag_core.py build --incremental`
+- README／KPI／海報沒提 115-2；要的話再補。
+
+---
+
 ## 2026-12-18 16:50｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（nico：把下學期課程用上去、直接更新 course.kuocy.com；週六前不 push GitHub）
@@ -23,6 +39,20 @@
 - 抓完 → `python fju_sync_full.py status --hy 115 --ht 2`、`promote --hy 115 --ht 2` → `data/courses_115-2.db`。
 - 區網複製到 TUF（程式＋`data/courses_115-2.db`），重開 pm2。
 - 向量索引：`COURSES_DB=data/courses_115-2.db VECTOR_INDEX=data/vector_index_115-2.npz python rag_core.py build --incremental`（耗額度）。
+
+---
+
+## 2026-12-18 00:20｜郭昭佑的 TUF 筆電｜Claude
+
+### 做了什麼（nico 要求：把 TUF 上的網站更新到 GitHub main 最新版）
+- TUF 已在 `main`，和 `origin/main` 同步（e723f36，12/17 22:10）。舊分支 `claude/project-thread-ycrdgu` 沒有 main 以外的 commit（已由 PR #1 合併），沒有未 commit 的改動；`.env`、`data/vector_index.npz` 都在。
+- `pip install -r requirements.txt`：沒有新套件要裝。
+- `pm2 restart course-assistant`（之前的程序是 12/17 13:31 啟動的舊程式碼）。tunnel（course-tunnel、solace-tunnel）沒動。
+- 確認：https://course.kuocy.com 回 200；`?demo=1` 側欄顯示「模式：LLM（llama-3.3-70b）、4,909 門、向量 4,909／關鍵字 4,909」。`courses.db` 是 115-1 全校 4,909 門，**沒有 115-2 資料**。
+- 程式和資料都沒改，沒跑測試、沒耗額度。
+
+### 之後再更新的步驟（TUF 上）
+`git pull` → `.venv\Scripts\python -m pip install -r requirements.txt` → `pm2 restart course-assistant`
 
 ---
 
@@ -56,7 +86,6 @@
 - `fju_sync_full.py` 的工作目錄寫死 `data/full/`，直接用 `--ht 2` 會跟 115-1 的同步暫存混在一起，要先改成依學期分資料夾。
 - 全抓約 6 小時（4,572 門 × 5 支 API × 間隔 1 秒）；向量索引要耗 Cloudflare 額度，可能要分幾天。
 - 介面怎麼呈現（學期切換或另開網址）未定；12/18 前不動線上站。
-
 ---
 
 ## 2026-12-16 13:40｜郭昭佑的 Mac｜Claude
