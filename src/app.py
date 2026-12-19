@@ -259,7 +259,14 @@ if "user" not in st.session_state:
             st.session_state.user = auth.session_user(st.context.cookies.get(AUTH_COOKIE))
         except Exception as e:                  # 帳號資料庫壞掉也不能讓查課掛掉
             print(f"[auth] 讀取登入狀態失敗：{e}", flush=True)
+elif st.session_state.user:
+    # 每次重畫都重新確認：帳號被管理者停用、刪除就登出；被設成／取消管理者馬上生效
+    try:
+        st.session_state.user = auth.refresh(st.session_state.user)
+    except Exception as e:
+        print(f"[auth] 重新讀取帳號失敗：{e}", flush=True)
 USER = st.session_state.user
+IS_ADMIN = bool(USER and USER.get("is_admin"))
 ACCT_KEYS = ("my_tt", "history")
 
 
@@ -288,6 +295,19 @@ def account_sync():
 
 
 account_sync()       # 上一輪的變動（加課、問答）在這裡存；整頁最後也會再存一次
+
+
+def page_end():
+    """整頁最後：存這一輪的變動；登入／登出後寫入或清掉瀏覽器的「記住我」cookie。"""
+    account_sync()
+    _ck = st.session_state.pop("_cookie_set", None)
+    if _ck is not None:
+        _age = auth.SESSION_DAYS * 86400 if _ck else 0
+        components.html(f"""<script>
+        const p = window.parent;
+        const sec = p.location.protocol === 'https:' ? '; Secure' : '';
+        p.document.cookie = '{AUTH_COOKIE}={_ck}; path=/; max-age={_age}; SameSite=Lax' + sec;
+        </script>""", height=0)
 
 ID_LINE = re.compile(r"^\s*-\s*\[(\d+)\]")
 ID_ANY = re.compile(r"\[(\d+)\]")
@@ -428,10 +448,11 @@ with menu_col.popover("⋮", use_container_width=False):
     if st.button(t(LANG, "theme_light" if DARK else "theme_dark"), key="menu-theme", use_container_width=True):
         st.session_state.theme = "light" if DARK else "dark"
         st.rerun()
-    _demo_on = st.query_params.get("demo") == "1"
-    _lang_q = ("&lang=en" if LANG == "en" else "") + (f"&term={TERM}" if TERM != terms.DEFAULT else "")
-    st.markdown(f'<a class="menu-link" href="?{"" if _demo_on else "demo=1"}{_lang_q}" target="_self">'
-                f'{t(LANG, "menu_demo_off" if _demo_on else "menu_demo")}</a>', unsafe_allow_html=True)
+    if IS_ADMIN:                               # 展示模式只有管理者看得到、開得了（12/20 nico）
+        _demo_on = st.query_params.get("demo") == "1"
+        _lang_q = ("&lang=en" if LANG == "en" else "") + (f"&term={TERM}" if TERM != terms.DEFAULT else "")
+        st.markdown(f'<a class="menu-link" href="?{"" if _demo_on else "demo=1"}{_lang_q}" target="_self">'
+                    f'{t(LANG, "menu_demo_off" if _demo_on else "menu_demo")}</a>', unsafe_allow_html=True)
     st.markdown("---")
     st.markdown(f'<div class="menu-about"><b>{t(LANG, "menu_about_title")}</b><br>{t(LANG, "menu_about", terms=", ".join(stats["terms"]))}</div>',
                 unsafe_allow_html=True)
@@ -457,6 +478,8 @@ def do_logout():
     st.session_state.user = None
     st.session_state._logged_out = True
     st.session_state._cookie_set = ""          # 清掉瀏覽器的 cookie
+    for q in ("admin", "demo"):
+        st.query_params.pop(q, None)
     st.session_state.auth_toast = t(LANG, "auth_logged_out")
     st.rerun()
 
@@ -465,6 +488,9 @@ if USER:
     with acct_col.popover("👤 " + USER["email"].split("@")[0], use_container_width=True):
         st.markdown(f'<div class="menu-about">{html.escape(t(LANG, "auth_logged_as", email=USER["email"]))}'
                     f'<br>{t(LANG, "auth_saved_note")}</div>', unsafe_allow_html=True)
+        if IS_ADMIN and st.button(t(LANG, "admin_open"), key="admin-open", use_container_width=True):
+            st.query_params["admin"] = "1"
+            st.rerun()
         if st.button(t(LANG, "auth_logout"), key="acct-logout", use_container_width=True):
             do_logout()
 elif acct_col.button(t(LANG, "acct_btn"), key="acct-open", use_container_width=True):
@@ -483,7 +509,8 @@ st.markdown(f"""
 
 # ---------- 展示模式：網址加 ?demo=1 才出現側邊欄（系統資訊、Demo 題組、System 1 對照） ----------
 # 學生看到的只有聊天畫面；擺攤時用 http://localhost:8501/?demo=1 開。
-DEMO = st.query_params.get("demo") == "1"
+# 12/20 起只有管理者能開（nico：使用者看不到展示模式）；一般人加 ?demo=1 沒有作用
+DEMO = IS_ADMIN and st.query_params.get("demo") == "1"
 show_trace, compare, s1 = True, False, None
 if DEMO:
     with st.sidebar:
@@ -1069,6 +1096,109 @@ elif st.session_state.pop("acct_open", False):
     auth_dialog()
 
 
+# ---------- 管理者頁面（?admin=1，只有管理者進得來；12/20 nico） ----------
+# 管理者：.env 的 ADMIN_EMAILS 指定，或被其他管理者設定。一般人加 ?admin=1 會直接回到查課畫面。
+def _admin_time(ts):
+    if not ts:
+        return t(LANG, "admin_never")
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.fromtimestamp(ts, ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M")
+
+
+def admin_act(fn, uid, *args, done):
+    try:
+        fn(USER["id"], uid, *args)
+        st.session_state.auth_toast = t(LANG, "admin_done", what=done)
+    except auth.AuthError as e:
+        st.session_state.auth_toast = t(LANG, f"auth_err_{e.code}")
+    except Exception as e:
+        print(f"[auth] 管理者操作失敗：{e!r}", flush=True)
+        st.session_state.auth_toast = t(LANG, "auth_err_server")
+    st.rerun()
+
+
+def show_admin():
+    head, back = st.columns([5, 1], vertical_alignment="center")
+    head.markdown(f"### 🛠 {t(LANG, 'admin_title')}")
+    if back.button(t(LANG, "admin_back"), key="admin-back", use_container_width=True):
+        st.query_params.pop("admin", None)
+        st.rerun()
+    # 展示模式：開了就離開管理者頁面、回到查課畫面（左側出現展示用側邊欄）
+    _lang_q = ("&lang=en" if LANG == "en" else "") + (f"&term={TERM}" if TERM != terms.DEFAULT else "")
+    _demo_on = st.query_params.get("demo") == "1"
+    st.markdown(f'<div class="coverage">{t(LANG, "admin_demo_note")}</div>'
+                f'<a class="menu-link" href="?{"" if _demo_on else "demo=1"}{_lang_q}" target="_self">'
+                f'{t(LANG, "menu_demo_off" if _demo_on else "menu_demo")}</a>', unsafe_allow_html=True)
+    st.markdown("---")
+    try:
+        users = auth.list_users(USER["id"])
+    except auth.AuthError as e:
+        st.error(t(LANG, f"auth_err_{e.code}"))
+        return
+    m = st.columns(4)
+    m[0].metric(t(LANG, "admin_m_total"), len(users))
+    m[1].metric(t(LANG, "admin_m_verified"), sum(u["verified"] for u in users))
+    m[2].metric(t(LANG, "admin_m_admins"), sum(u["is_admin"] for u in users))
+    m[3].metric(t(LANG, "admin_m_disabled"), sum(u["disabled"] for u in users))
+    q = st.text_input(t(LANG, "admin_search"), key="admin-q").strip().lower()
+    shown = [u for u in users if q in u["email"]]
+    if not shown:
+        st.info(t(LANG, "admin_none"))
+        return
+    W = [3.2, 1.6, 1.6, 1.6, 1.0]
+    for col, key in zip(st.columns(W), ("admin_col_email", "admin_col_created", "admin_col_last",
+                                        "admin_col_status", "admin_col_action")):
+        col.markdown(f"**{t(LANG, key)}**")
+    for u in shown:
+        me = u["id"] == USER["id"]
+        c = st.columns(W, vertical_alignment="center")
+        badges = ([t(LANG, "admin_badge_me")] if me else []) + \
+                 ([t(LANG, "admin_badge_env") if u["env_admin"] else t(LANG, "admin_badge_admin")] if u["is_admin"] else [])
+        c[0].markdown(html.escape(u["email"]) + "".join(f' <span class="tag">{b}</span>' for b in badges)
+                      + (f'<br><span class="muted">{t(LANG, "admin_terms", terms=", ".join(u["terms"]))}</span>'
+                         if u["terms"] else ""), unsafe_allow_html=True)
+        c[1].markdown(_admin_time(u["created"]))
+        c[2].markdown(_admin_time(u["last_login"]))
+        status = ("admin_st_disabled" if u["disabled"] else "admin_st_active" if u["verified"] else "admin_st_unverified")
+        c[3].markdown(t(LANG, status) + (f'<br><span class="muted">{t(LANG, "admin_sessions", n=u["n_sessions"])}</span>'
+                                         if u["n_sessions"] else ""), unsafe_allow_html=True)
+        if me:
+            c[4].markdown(f'<span class="muted">—</span>', unsafe_allow_html=True)
+            continue
+        with c[4].popover(t(LANG, "admin_act"), use_container_width=True):
+            k = u["id"]
+            if u["disabled"]:
+                if st.button(t(LANG, "admin_enable"), key=f"adm-en-{k}", use_container_width=True):
+                    admin_act(auth.set_disabled, k, False, done=t(LANG, "admin_enable"))
+            elif not u["env_admin"] and st.button(t(LANG, "admin_disable"), key=f"adm-dis-{k}", use_container_width=True):
+                admin_act(auth.set_disabled, k, True, done=t(LANG, "admin_disable"))
+            if not u["is_admin"]:
+                if u["verified"] and st.button(t(LANG, "admin_make"), key=f"adm-mk-{k}", use_container_width=True):
+                    admin_act(auth.set_admin, k, True, done=t(LANG, "admin_make"))
+            elif not u["env_admin"] and st.button(t(LANG, "admin_unmake"), key=f"adm-um-{k}", use_container_width=True):
+                admin_act(auth.set_admin, k, False, done=t(LANG, "admin_unmake"))
+            if u["n_sessions"] and st.button(t(LANG, "admin_logout_all"), key=f"adm-lo-{k}", use_container_width=True):
+                admin_act(auth.end_all_sessions, k, done=t(LANG, "admin_logout_all"))
+            if u["env_admin"]:
+                st.caption(t(LANG, "admin_env_note"))
+            else:
+                st.markdown("---")
+                sure = st.checkbox(t(LANG, "admin_delete_confirm"), key=f"adm-sure-{k}")
+                if st.button(t(LANG, "admin_delete"), key=f"adm-del-{k}", disabled=not sure,
+                             type="primary", use_container_width=True):
+                    admin_act(auth.delete_user, k, done=t(LANG, "admin_delete"))
+    st.markdown(f'<div class="coverage">{t(LANG, "admin_note")}</div>', unsafe_allow_html=True)
+
+
+if st.query_params.get("admin") == "1":
+    if IS_ADMIN:
+        show_admin()
+        page_end()
+        st.stop()
+    st.query_params.pop("admin", None)          # 不是管理者：當作沒加這個參數
+
+
 def render_result(tr, courses, k=0):
     summary, ids = split_answer(tr["answer"])
     if tr["injection"] and summary.startswith("（"):
@@ -1394,13 +1524,4 @@ for item in queue:
             }}, 700);
             </script>""", height=0)
 
-# ---------- 帳號：存這一輪的變動；登入／登出後寫入或清掉瀏覽器的「記住我」cookie ----------
-account_sync()
-_ck = st.session_state.pop("_cookie_set", None)
-if _ck is not None:
-    _age = auth.SESSION_DAYS * 86400 if _ck else 0
-    components.html(f"""<script>
-    const p = window.parent;
-    const sec = p.location.protocol === 'https:' ? '; Secure' : '';
-    p.document.cookie = '{AUTH_COOKIE}={_ck}; path=/; max-age={_age}; SameSite=Lax' + sec;
-    </script>""", height=0)
+page_end()

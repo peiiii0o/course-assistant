@@ -817,6 +817,82 @@ check(f"列過清單後問「{_nm}這門課有期末考嗎」→ 查「{_nm}」�
       _rt["calls"] == [{"tool": "list_sections", "args": {"name": _nm}}], _rt)
 check("「這門課有期末考嗎」（沒有課名）仍然是追問", _ra.is_followup_question("這門課有期末考嗎", catalog))
 
+print("\n== 管理者頁面：ADMIN_EMAILS、停用、強制登出、刪除、設管理者、不能鎖自己、展示模式只給管理者 ==")
+import sqlite3 as _sq          # noqa: E402
+_adir2 = _tf.mkdtemp()
+os.environ["USERS_DB"] = str(Path(_adir2) / "users.db")
+# 舊版 users.db（沒有 is_admin／disabled／last_login 欄位）要能直接用，不能要求刪資料庫
+_old = _sq.connect(os.environ["USERS_DB"])
+_old.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, pw_hash TEXT NOT NULL, "
+             "verified INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL)")
+_old.commit(); _old.close()
+os.environ["ADMIN_EMAILS"] = " Boss@Test.edu , "
+auth.send_mail = lambda to, subj, body: _mail.append((to, body))
+
+
+def _signup(email, pw="password1"):
+    auth.register(email, pw)
+    return auth.verify(email, _code())
+
+
+_boss = _signup("boss@test.edu")
+check("舊版 users.db 自動補欄位，註冊照常", _boss["email"] == "boss@test.edu")
+check("ADMIN_EMAILS 的信箱（不分大小寫、前後空白）是管理者", _boss["is_admin"] is True)
+_stu = _signup("stu@test.edu")
+_stu2 = _signup("stu2@test.edu")
+check("一般帳號不是管理者", _stu["is_admin"] is False)
+check("一般帳號不能看帳號清單", _err(auth.list_users, _stu["id"]) == auth.NOT_ADMIN)
+check("一般帳號不能停用別人", _err(auth.set_disabled, _stu["id"], _stu2["id"], True) == auth.NOT_ADMIN)
+_ul = auth.list_users(_boss["id"])
+check("管理者看得到全部帳號", [u["email"] for u in _ul] == ["boss@test.edu", "stu@test.edu", "stu2@test.edu"], _ul)
+check("清單有最後登入時間", all(u["last_login"] for u in _ul))
+check("不能停用自己", _err(auth.set_disabled, _boss["id"], _boss["id"], True) == auth.SELF)
+check("不能刪除自己", _err(auth.delete_user, _boss["id"], _boss["id"]) == auth.SELF)
+check("不能取消自己的管理者", _err(auth.set_admin, _boss["id"], _boss["id"], False) == auth.SELF)
+_tk = auth.new_session(_stu["id"])
+auth.set_disabled(_boss["id"], _stu["id"], True)
+check("停用 → 不能登入", _err(auth.login, "stu@test.edu", "password1") == auth.DISABLED)
+check("停用 → 記住我的 token 失效", auth.session_user(_tk) is None)
+check("停用 → 開著的分頁下次重畫就登出", auth.refresh(_stu) is None)
+_n = len(_mail)
+auth.request_reset("stu@test.edu")
+check("停用 → 收不到重設密碼的信", len(_mail) == _n)
+auth.set_disabled(_boss["id"], _stu["id"], False)
+check("恢復啟用 → 可以登入", auth.login("stu@test.edu", "password1")["id"] == _stu["id"])
+auth.set_admin(_boss["id"], _stu["id"], True)
+check("設為管理者 → 馬上生效", auth.refresh(_stu)["is_admin"] is True)
+check("新管理者也能看清單", len(auth.list_users(_stu["id"])) == 3)
+check(".env 指定的管理者不能被取消", _err(auth.set_admin, _stu["id"], _boss["id"], False) == auth.ENV_ADMIN)
+check(".env 指定的管理者不能被停用", _err(auth.set_disabled, _stu["id"], _boss["id"], True) == auth.ENV_ADMIN)
+check(".env 指定的管理者不能被刪除", _err(auth.delete_user, _stu["id"], _boss["id"]) == auth.ENV_ADMIN)
+auth.set_admin(_boss["id"], _stu["id"], False)
+check("取消管理者 → 馬上生效、不能再看清單",
+      auth.refresh(_stu)["is_admin"] is False and _err(auth.list_users, _stu["id"]) == auth.NOT_ADMIN)
+_tk = auth.new_session(_stu2["id"])
+auth.end_all_sessions(_boss["id"], _stu2["id"])
+check("強制登出 → token 失效，但帳號還能登入", auth.session_user(_tk) is None
+      and auth.login("stu2@test.edu", "password1")["id"] == _stu2["id"])
+auth.save(_stu2["id"], "115-1", "my_tt", ["749446"])
+check("清單顯示有存資料的學期", [u for u in auth.list_users(_boss["id"]) if u["id"] == _stu2["id"]][0]["terms"] == ["115-1"])
+auth.delete_user(_boss["id"], _stu2["id"])
+_c2 = _sq.connect(os.environ["USERS_DB"])
+check("刪除 → 帳號、課表、問答都刪掉",
+      auth.refresh(_stu2) is None and _c2.execute("SELECT COUNT(*) FROM user_data WHERE user_id=?", (_stu2["id"],)).fetchone()[0] == 0)
+_c2.close()
+check("刪除後同一個信箱可以重新註冊", _signup("stu2@test.edu")["email"] == "stu2@test.edu")
+auth.register("pending@test.edu", "password1")
+_pid = [u for u in auth.list_users(_boss["id"]) if u["email"] == "pending@test.edu"][0]["id"]
+auth.set_disabled(_boss["id"], _pid, True)
+check("還沒驗證就被停用 → 驗證碼也不能用", _err(auth.verify, "pending@test.edu", _code()) == auth.DISABLED)
+check("找不到的帳號 → no_user", _err(auth.set_disabled, _boss["id"], 99999, True) == auth.NO_USER)
+_appsrc = (Path(__file__).resolve().parents[1] / "src" / "app.py").read_text(encoding="utf-8")
+check("展示模式只有管理者能開（?demo=1 對一般人沒用）", 'DEMO = IS_ADMIN and st.query_params.get("demo") == "1"' in _appsrc)
+check("⋮ 選單的展示模式連結只給管理者", "    if IS_ADMIN:                               # 展示模式只有管理者" in _appsrc)
+check("?admin=1 只有管理者進得去", 'if st.query_params.get("admin") == "1":\n    if IS_ADMIN:' in _appsrc)
+os.environ.pop("ADMIN_EMAILS", None)
+check("拿掉 ADMIN_EMAILS → 不再是管理者", auth.refresh(_boss)["is_admin"] is False)
+__import__("shutil").rmtree(_adir2, ignore_errors=True)
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

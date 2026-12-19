@@ -35,6 +35,8 @@ EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[
 BAD_EMAIL, SHORT_PW, BLANK_PW, TAKEN, NO_USER, BAD_PW, UNVERIFIED, BAD_CODE, EXPIRED, TOO_MANY, WAIT, MAIL_FAIL = (
     "bad_email", "short_pw", "blank_pw", "taken", "no_user", "bad_pw", "unverified", "bad_code", "expired",
     "too_many", "wait", "mail_fail")
+# 管理者頁面用
+DISABLED, NOT_ADMIN, SELF, ENV_ADMIN = "disabled", "not_admin", "self", "env_admin"
 
 
 class AuthError(Exception):
@@ -66,7 +68,39 @@ def _conn():
             user_id INTEGER NOT NULL, term TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
             updated REAL NOT NULL, PRIMARY KEY (user_id, term, key));
     """)
+    # 12/20 加管理者頁面：舊的 users.db（例如 TUF 上已經有人註冊）自動補欄位，不用刪資料庫
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(users)")}
+    for col, ddl in (("is_admin", "INTEGER NOT NULL DEFAULT 0"), ("disabled", "INTEGER NOT NULL DEFAULT 0"),
+                     ("last_login", "REAL")):
+        if col not in cols:
+            c.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
     return c
+
+
+# ---------- 管理者 ----------
+
+def admin_emails():
+    """.env 的 ADMIN_EMAILS（逗號分隔）：這些信箱註冊並驗證後一定是管理者，頁面上也取消不了。"""
+    return {norm_email(e) for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+
+
+def _public(u):
+    return {"id": u["id"], "email": u["email"],
+            "is_admin": bool(u["is_admin"]) or u["email"] in admin_emails()}
+
+
+def _touch(c, uid):
+    c.execute("UPDATE users SET last_login=? WHERE id=?", (time.time(), uid))
+    c.commit()
+
+
+def refresh(user):
+    """每次重畫頁面都重新讀一次：帳號被刪、被停用就當作登出；被設成／取消管理者馬上生效。"""
+    if not user:
+        return None
+    with _conn() as c:
+        u = c.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
+        return _public(u) if u and u["verified"] and not u["disabled"] else None
 
 
 # ---------- 雜湊 ----------
@@ -218,10 +252,12 @@ def verify(email, code):
         u = _user(c, email)
         if not u:
             raise AuthError(NO_USER)
+        if u["disabled"]:
+            raise AuthError(DISABLED)
         _use_code(c, email, "verify", code)
         c.execute("UPDATE users SET verified=1 WHERE id=?", (u["id"],))
-        c.commit()
-        return {"id": u["id"], "email": email}
+        _touch(c, u["id"])
+        return _public(c.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone())
 
 
 def login(email, pw):
@@ -234,7 +270,10 @@ def login(email, pw):
             raise AuthError(BAD_PW)
         if not u["verified"]:
             raise AuthError(UNVERIFIED)
-        return {"id": u["id"], "email": email}
+        if u["disabled"]:
+            raise AuthError(DISABLED)
+        _touch(c, u["id"])
+        return _public(u)
 
 
 def request_reset(email):
@@ -245,7 +284,7 @@ def request_reset(email):
         raise AuthError(BAD_EMAIL)
     with _conn() as c:
         u = _user(c, email)
-        if not u or not u["verified"]:
+        if not u or not u["verified"] or u["disabled"]:
             return
         try:
             _send_code(c, email, "reset")
@@ -259,13 +298,13 @@ def reset_password(email, code, new_pw):
     check_pw(new_pw)
     with _conn() as c:
         u = _user(c, email)
-        if not u:
-            raise AuthError(BAD_CODE)              # 沒註冊的 email 也只說驗證碼不對
+        if not u or u["disabled"]:
+            raise AuthError(BAD_CODE)              # 沒註冊（或被停用）的 email 也只說驗證碼不對
         _use_code(c, email, "reset", code)
         c.execute("UPDATE users SET pw_hash=? WHERE id=?", (_hash_pw(new_pw), u["id"]))
         c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))      # 其他裝置一律登出
-        c.commit()
-        return {"id": u["id"], "email": email}
+        _touch(c, u["id"])
+        return _public(u)
 
 
 # ---------- 記住登入（token 放在瀏覽器 cookie，資料庫只存雜湊） ----------
@@ -283,10 +322,13 @@ def session_user(token):
     if not token:
         return None
     with _conn() as c:
-        row = c.execute("SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id "
-                        "WHERE s.token_hash=? AND s.expires > ? AND u.verified=1",
+        row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+                        "WHERE s.token_hash=? AND s.expires > ? AND u.verified=1 AND u.disabled=0",
                         (_sha(token), time.time())).fetchone()
-        return {"id": row["id"], "email": row["email"]} if row else None
+        if not row:
+            return None
+        _touch(c, row["id"])
+        return _public(row)
 
 
 def end_session(token):
@@ -351,3 +393,77 @@ def storable(turns, limit=HISTORY_MAX):
         except (TypeError, ValueError):
             pass
     return out
+
+
+# ---------- 管理者頁面的帳號操作（每個都先在資料庫確認操作的人是管理者，不信任介面） ----------
+
+def _require_admin(c, actor_id):
+    a = c.execute("SELECT * FROM users WHERE id=?", (actor_id,)).fetchone()
+    if not a or not a["verified"] or a["disabled"] or not _public(a)["is_admin"]:
+        raise AuthError(NOT_ADMIN)
+
+
+def _target(c, actor_id, uid):
+    _require_admin(c, actor_id)
+    if uid == actor_id:
+        raise AuthError(SELF)                    # 不能停用／刪除／降級自己，免得把自己鎖在外面
+    u = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+    if not u:
+        raise AuthError(NO_USER)
+    return u
+
+
+def list_users(actor_id):
+    with _conn() as c:
+        _require_admin(c, actor_id)
+        env = admin_emails()
+        now = time.time()
+        rows = c.execute("""
+            SELECT u.*, (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires > ?) AS n_sessions,
+                   (SELECT GROUP_CONCAT(term) FROM (SELECT DISTINCT term FROM user_data d WHERE d.user_id=u.id)) AS terms
+            FROM users u ORDER BY u.created""", (now,)).fetchall()
+        return [{"id": r["id"], "email": r["email"], "verified": bool(r["verified"]), "disabled": bool(r["disabled"]),
+                 "is_admin": bool(r["is_admin"]) or r["email"] in env, "env_admin": r["email"] in env,
+                 "created": r["created"], "last_login": r["last_login"], "n_sessions": r["n_sessions"],
+                 "terms": sorted((r["terms"] or "").split(",")) if r["terms"] else []} for r in rows]
+
+
+def set_disabled(actor_id, uid, flag):
+    with _conn() as c:
+        u = _target(c, actor_id, uid)
+        if flag and u["email"] in admin_emails():
+            raise AuthError(ENV_ADMIN)
+        c.execute("UPDATE users SET disabled=? WHERE id=?", (1 if flag else 0, uid))
+        if flag:
+            c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))      # 停用 → 所有裝置馬上登出
+        c.commit()
+
+
+def set_admin(actor_id, uid, flag):
+    with _conn() as c:
+        u = _target(c, actor_id, uid)
+        if not flag and u["email"] in admin_emails():
+            raise AuthError(ENV_ADMIN)
+        c.execute("UPDATE users SET is_admin=? WHERE id=?", (1 if flag else 0, uid))
+        c.commit()
+
+
+def end_all_sessions(actor_id, uid):
+    """強制登出：刪掉這個帳號所有「記住我」token（已開著的分頁下次重畫也會被登出，見 refresh）。"""
+    with _conn() as c:
+        _target(c, actor_id, uid)
+        c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+        c.commit()
+
+
+def delete_user(actor_id, uid):
+    """刪除帳號，連同課表、問答紀錄、登入 token、驗證碼。不能復原。"""
+    with _conn() as c:
+        u = _target(c, actor_id, uid)
+        if u["email"] in admin_emails():
+            raise AuthError(ENV_ADMIN)
+        for sql in ("DELETE FROM sessions WHERE user_id=?", "DELETE FROM user_data WHERE user_id=?",
+                    "DELETE FROM users WHERE id=?"):
+            c.execute(sql, (uid,))
+        c.execute("DELETE FROM codes WHERE email=?", (u["email"],))
+        c.commit()
