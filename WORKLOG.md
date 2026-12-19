@@ -6,6 +6,17 @@
 
 ---
 
+## 2026-12-20 01:15｜郭昭佑的 Mac｜Claude
+
+### 登入功能併進 main 並 push（nico：「好了之後幫我 push 上去並 commit 到 main 裡面」）
+- 115-2 分支先合進 main（f7d83c4）後，把 `origin/main` 合進 `claude/login-email`：`src/app.py`、`src/i18n.py` 自動合併；`tests/test_system2.py`、`WORKLOG.md`、`PROJECT_STATUS.md` 衝突兩邊都留。
+- 測試 **220/220 通過**（main 183 ＋ 帳號 37）。
+- push 到 `origin/main`。郭昭佑 Mac 上的 `course-assistant` 資料夾（8501／8502 從這裡跑）**沒有動**，那邊要 `git pull` 才會有登入功能；`git pull` 後要重開 Streamlit。
+- TUF（course.kuocy.com）還沒更新。上線前要在 TUF 的 `.env` 填 `SMTP_*`，不然註冊時驗證碼只會印在 TUF 的終端機。
+- 寄件信箱：nico 12/19 有沒有填 Mac 的 `.env` 我沒有確認（不讀 `.env` 內容）。
+
+---
+
 ## 2026-12-20 01:00｜郭昭佑的 Mac｜Claude
 
 ### 登入／註冊第二輪防呆測試（nico：再測一次看還有什麼沒處理好；**只測不改**）
@@ -70,6 +81,57 @@
 
 ---
 
+## 2026-12-20 00:50｜郭昭佑的 Mac｜Claude｜12/19 上線、驗收、兩輪防呆檢查
+
+### 115-2 上線（course.kuocy.com）
+- 12/19 第一次更新 TUF：Mac 開臨時區網下載點（只放需要的檔案），TUF 下載 git bundle（學期切換程式）和 `data/courses_115-2.db`，核對 SHA256、跑測試 179/179、`pm2 restart`。網站右上角可切 115-1／115-2。
+- 12/19 建 115-2 向量索引（nico 同意後）：`data/vector_index_115-2.npz`，4,576 門，約 4 分鐘。用分支版 `rag_core.py`（有 `VECTOR_INDEX` 環境變數），115-1 的 `data/vector_index.npz` 雜湊前後一樣，沒被覆蓋。
+- 12/19 第二次更新 TUF：只傳索引檔，SHA256 相符，向量 4,576，重開網站；「想學資料分析」在 115-2 找到資料分析軟體與利用、國際商業資料分析、行銷科技與大數據分析。Mac 區網下載點已關。
+
+### 12/19 驗收（只測不改）
+- 自動測試：學期切換分支 179/179；登入分支 209/209。
+- 正式站 115-1：4,909 門（向量 4,909）、LLM 模式；「749446 幾學分？評分方式」正確；衝堂比較、加入課表正常。
+- 正式站 115-2：4,576 門；「星期五晚上 3 學分以上的選修課」12 門，和直接查資料庫一樣；兩學期課表分開存；英文版正常。
+- 登入註冊（測試站 8523，不寄信）：驗證碼印在終端機、輸入後登入成功。
+
+### 第一輪防呆（12/19）
+- 擋好：不存在課號、空白、亂碼、3,000 字、`<script>`、提示注入、別學期的課號 → 查無資料；同一門比兩次會要求另一門；課表上限 12 門；衝堂標紅。登入 40 種錯誤輸入都擋下（驗證碼錯 5 次鎖、過期、1 分鐘內不重寄、碼只能用一次、重設後舊密碼失效、SQL 注入）。
+- 待決定：① 密碼可以一直猜（錯 20 次後仍可登入）② 比較混到不存在的課號 → 整個回答變查無資料 ③ 比較超過 5 門時第 6 門以後默默不見。
+- 已修／交出去：重複加入課表沒提示（見上一段 00:40）；空白密碼、忘記密碼透露信箱 → 登入分支修。
+- 更正：當時說「註冊提示少了信箱」是誤判（信箱畫成連結，讀畫面工具沒讀到），不是問題。
+
+### 第二輪防呆（12/20，兩個學期，只測不改）
+- 擋好：網址亂填 `?term=999-9`、`?lang=xx`、`?demo=abc` 都退回正常畫面；沒上下文就追問「那它在星期幾上課？」會反問是哪門課；負學分、星期八、100 學分以上 → 查無資料；比較時重複課號自動去掉；「哪個比較好過」只列客觀比較不亂評；115-2 追問「那第一個班幾學分」正確。
+- **新發現的問題（都是原本就有的，不是這次改出來的）**：
+  1. 英文問課號查不到：「How many credits is 749446?」→ 查無資料（轉成「幾學分 749446？」，課號在後面就沒抓到；中文「749446 幾學分」正常）。
+  2. 英文否定範圍錯：「Which courses have no final exam on Monday?」被理解成「沒有期末考而且不在星期一」，答 1,747 門。
+  3. 「第 99 節的課」回答自相矛盾：開頭「共 860 門」，接著「第 99 節的課查無資料」，下面又列課。
+  4. 新問題被當成追問：上一輪列了 10 門課後問「老子這門課會教什麼」，系統反問「是哪一門」，沒有直接查老子。
+
+## 2026-12-20 00:40 課表重複加入要提示（nico 要求，分支 claude/project-thread-ohzbh3，未 push）
+
+- 起因：12/19 防呆檢查發現同一門課重複加入課表時畫面沒有任何提示。
+- `src/app.py`：`tt_add()` 遇到已在課表的課，跳出提示「已經在課表裡了：課名」；「我的課表」一次貼好幾個課號、聊天室貼課程清單時，會寫「其中 N 門已經在課表裡」。
+- `src/i18n.py`：新增 `tt_already`、`tt_bulk_already`（中英文）。
+- 測試第 38 節（4 項）：**183 項全過**。Mac 測試站實測：貼「749446 743463 749335」→「找到 2 門課。其中 2 門已經在課表裡。查無資料：749335。」
+- 防呆報告其他項目：密碼連續猜、比較混到不存在課號、比較超過 5 門 → 等 nico 決定；空白密碼、忘記密碼透露信箱 → 在 `claude/login-email` 修。
+
+## 2026-12-19 13:00｜郭昭佑的 Mac｜Claude
+
+### 做了什麼
+- 115-2 大綱**全部抓完：4,576／4,576，0 門失敗**（12/17 14:00 開始，中間 Mac 多次睡眠；最後用 `data/full_115-2/run_loop.sh` 斷線自動續抓）。
+- `promote --hy 115 --ht 2` → `data/courses_115-2.db`（4,576 門、4,576 份大綱、29.0 MB）。`courses.db`（115-1）沒動。
+- 用分支程式在 Mac 測試站（port 8510）實測：115-2 問「程式設計概論有哪些班？」→ 5 班、開課班級齊全、通過 Verifier（LLM 模式 5.7 秒）；115-1 照舊 4,909 門。
+- 分支併入 origin/main（c566ac4），WORKLOG 衝突兩邊都留。
+
+### 還沒做
+- TUF：用區網傳 git bundle＋`data/courses_115-2.db`，TUF 上合併、`pm2 restart course-assistant`。
+- 115-2 向量索引還沒建（耗 Cloudflare 額度，跟線上網站共用）；沒建之前 115-2 只用關鍵字搜尋：
+  `COURSES_DB=data/courses_115-2.db VECTOR_INDEX=data/vector_index_115-2.npz python rag_core.py build --incremental`
+- README／KPI／海報沒提 115-2；要的話再補。
+
+---
+
 ## 2026-12-18 16:50｜郭昭佑的 Mac｜Claude
 
 ### 做了什麼（nico：把下學期課程用上去、直接更新 course.kuocy.com；週六前不 push GitHub）
@@ -87,6 +149,20 @@
 - 抓完 → `python fju_sync_full.py status --hy 115 --ht 2`、`promote --hy 115 --ht 2` → `data/courses_115-2.db`。
 - 區網複製到 TUF（程式＋`data/courses_115-2.db`），重開 pm2。
 - 向量索引：`COURSES_DB=data/courses_115-2.db VECTOR_INDEX=data/vector_index_115-2.npz python rag_core.py build --incremental`（耗額度）。
+
+---
+
+## 2026-12-18 00:20｜郭昭佑的 TUF 筆電｜Claude
+
+### 做了什麼（nico 要求：把 TUF 上的網站更新到 GitHub main 最新版）
+- TUF 已在 `main`，和 `origin/main` 同步（e723f36，12/17 22:10）。舊分支 `claude/project-thread-ycrdgu` 沒有 main 以外的 commit（已由 PR #1 合併），沒有未 commit 的改動；`.env`、`data/vector_index.npz` 都在。
+- `pip install -r requirements.txt`：沒有新套件要裝。
+- `pm2 restart course-assistant`（之前的程序是 12/17 13:31 啟動的舊程式碼）。tunnel（course-tunnel、solace-tunnel）沒動。
+- 確認：https://course.kuocy.com 回 200；`?demo=1` 側欄顯示「模式：LLM（llama-3.3-70b）、4,909 門、向量 4,909／關鍵字 4,909」。`courses.db` 是 115-1 全校 4,909 門，**沒有 115-2 資料**。
+- 程式和資料都沒改，沒跑測試、沒耗額度。
+
+### 之後再更新的步驟（TUF 上）
+`git pull` → `.venv\Scripts\python -m pip install -r requirements.txt` → `pm2 restart course-assistant`
 
 ---
 
@@ -120,7 +196,6 @@
 - `fju_sync_full.py` 的工作目錄寫死 `data/full/`，直接用 `--ht 2` 會跟 115-1 的同步暫存混在一起，要先改成依學期分資料夾。
 - 全抓約 6 小時（4,572 門 × 5 支 API × 間隔 1 秒）；向量索引要耗 Cloudflare 額度，可能要分幾天。
 - 介面怎麼呈現（學期切換或另開網址）未定；12/18 前不動線上站。
-
 ---
 
 ## 2026-12-16 13:40｜郭昭佑的 Mac｜Claude

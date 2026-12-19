@@ -694,7 +694,8 @@ def tt_slots(c):
 
 def tt_add(cid):
     ids = tt_ids()
-    if cid in ids:
+    if cid in ids:                                # 重複加入：不加第二次，但要告訴學生
+        st.toast(t(LANG, "tt_already", name=i18n.course_name(tt_course(cid), LANG)))
         return
     if len(ids) >= TT_MAX:
         st.toast(t(LANG, "tt_full"))
@@ -827,10 +828,12 @@ def tt_search_box():
     if len(many) >= 2:                         # 一次貼好幾個課號：全部加入
         found = [c for c in (hub.call("get_course", {"course_id": i}) for i in many) if c.get("found")]
         missing = [i for i in many if i not in {c["id"] for c in found}]
+        new = [c["id"] for c in found if c["id"] not in tt_ids()]
+        already = len(found) - len(new)
         st.markdown(f'<div class="muted">{t(LANG, "tt_bulk_found", n=len(found))}'
+                    + (t(LANG, "tt_bulk_already", n=already) if already else "")
                     + (t(LANG, "tt_bulk_missing", ids="、".join(map(str, missing))) if missing else "")
                     + "</div>", unsafe_allow_html=True)
-        new = [c["id"] for c in found if c["id"] not in tt_ids()]
         if new and st.button(t(LANG, "tt_bulk_add", n=len(new)), key="tt-bulk-add", type="primary"):
             for i in new:
                 tt_add(i)
@@ -1265,6 +1268,9 @@ def render_import(turn, i):
     st.markdown(f'<div class="count">{html.escape(t(LANG, "imp_summary", n=len(rows), one=len(one), many=len(many), none=len(none)))}</div>',
                 unsafe_allow_html=True)
     new = [c["id"] for r in one for c in r["courses"] if c["id"] not in mine]
+    already = sum(1 for r in one for c in r["courses"] if c["id"] in mine)
+    if already:
+        st.markdown(f'<div class="muted">{t(LANG, "tt_bulk_already", n=already)}</div>', unsafe_allow_html=True)
     if new:
         st.button(t(LANG, "imp_add_all", n=len(new)), key=f"imp-all-{i}", type="primary",
                   on_click=import_add, args=(new,))
