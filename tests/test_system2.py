@@ -701,6 +701,8 @@ def _err(fn, *a):
 
 check("email 格式不對 → 不能註冊", _err(auth.register, "not-an-email", "password1") == auth.BAD_EMAIL)
 check("密碼太短 → 不能註冊", _err(auth.register, "s1@test.edu", "short") == auth.SHORT_PW)
+check("密碼全是空白 → 不能註冊（12/19 防呆：8 個空白）", _err(auth.register, "s1@test.edu", " " * 8) == auth.BLANK_PW
+      and _err(auth.register, "s1@test.edu", "\t \u3000 \n   ") == auth.BLANK_PW)
 auth.register("  S1@Test.EDU ", "password1")
 check("註冊會寄驗證碼到小寫後的 email", _mail and _mail[-1][0] == "s1@test.edu", _mail[-1:])
 check("驗證前不能登入", _err(auth.login, "s1@test.edu", "password1") == auth.UNVERIFIED)
@@ -727,9 +729,16 @@ for _ in range(auth.CODE_TRIES):
     _e = _err(auth.verify, "s2@test.edu", "999999" if _code() != "999999" else "888888")
 check("驗證碼錯 5 次 → 要重寄", _e == auth.TOO_MANY and _err(auth.verify, "s2@test.edu", _code()) == auth.TOO_MANY)
 # 忘記密碼
-check("沒註冊的 email 不能重設密碼", _err(auth.request_reset, "nobody@test.edu") == auth.NO_USER)
+_n = len(_mail)
+check("忘記密碼：沒註冊的 email 也不報錯（不透露有沒有帳號）", _err(auth.request_reset, "nobody@test.edu") is None)
+check("忘記密碼：沒註冊的 email 不寄信", len(_mail) == _n)
+check("忘記密碼：還沒驗證的帳號也一樣不報錯", _err(auth.request_reset, "s2@test.edu") is None)
+check("重設密碼：沒註冊的 email 只說驗證碼不對", _err(auth.reset_password, "nobody@test.edu", "123456", "newpassword") == auth.BAD_CODE)
 _tok = auth.new_session(_u["id"])
 auth.request_reset("s1@test.edu")
+check("忘記密碼：有註冊的 email 會寄信", len(_mail) == _n + 1)
+check("忘記密碼：60 秒內重按也不報錯", _err(auth.request_reset, "s1@test.edu") is None)
+check("新密碼全是空白 → 不能重設", _err(auth.reset_password, "s1@test.edu", _code(), " " * 10) == auth.BLANK_PW)
 auth.reset_password("s1@test.edu", _code(), "newpassword")
 check("重設密碼後用新密碼登入", auth.login("s1@test.edu", "newpassword")["id"] == _u["id"])
 check("重設密碼後舊密碼不能用", _err(auth.login, "s1@test.edu", "password1") == auth.BAD_PW)

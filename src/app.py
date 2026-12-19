@@ -1033,7 +1033,7 @@ def show_auth():
                 if st.form_submit_button(t(LANG, "auth_forgot_btn"), type="primary", use_container_width=True):
                     auth.request_reset(em)
                     st.session_state.auth_email = auth.norm_email(em)
-                    auth_go("reset", t(LANG, "auth_sent", email=auth.norm_email(em)))
+                    auth_go("reset", t(LANG, "auth_reset_sent", email=auth.norm_email(em)))
         elif mode == "reset":
             if not auth.mail_configured():
                 st.caption(t(LANG, "auth_no_mail"))

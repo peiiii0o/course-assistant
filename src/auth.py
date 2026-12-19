@@ -32,8 +32,8 @@ HISTORY_MAX = 50              # 每學期最多存 50 輪問答
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$")
 
 # 錯誤代碼：介面用 i18n 顯示（auth_err_<代碼>）
-BAD_EMAIL, SHORT_PW, TAKEN, NO_USER, BAD_PW, UNVERIFIED, BAD_CODE, EXPIRED, TOO_MANY, WAIT, MAIL_FAIL = (
-    "bad_email", "short_pw", "taken", "no_user", "bad_pw", "unverified", "bad_code", "expired",
+BAD_EMAIL, SHORT_PW, BLANK_PW, TAKEN, NO_USER, BAD_PW, UNVERIFIED, BAD_CODE, EXPIRED, TOO_MANY, WAIT, MAIL_FAIL = (
+    "bad_email", "short_pw", "blank_pw", "taken", "no_user", "bad_pw", "unverified", "bad_code", "expired",
     "too_many", "wait", "mail_fail")
 
 
@@ -91,6 +91,15 @@ def _sha(s):
 
 
 # ---------- 檢查 ----------
+
+def check_pw(pw):
+    """新密碼：至少 PW_MIN 個字，而且不能全是空白（12/19 防呆測試：8 個空白也能註冊）。"""
+    pw = pw or ""
+    if len(pw) < PW_MIN:
+        raise AuthError(SHORT_PW)
+    if not pw.strip():
+        raise AuthError(BLANK_PW)
+
 
 def norm_email(email):
     return (email or "").strip().lower()
@@ -177,8 +186,7 @@ def register(email, pw):
     email = norm_email(email)
     if not valid_email(email):
         raise AuthError(BAD_EMAIL)
-    if len(pw or "") < PW_MIN:
-        raise AuthError(SHORT_PW)
+    check_pw(pw)
     with _conn() as c:
         u = _user(c, email)
         if u and u["verified"]:
@@ -230,22 +238,29 @@ def login(email, pw):
 
 
 def request_reset(email):
+    """忘記密碼：不管這個 email 有沒有註冊，對外都一樣（不透露誰有帳號；12/19 防呆測試）。
+    有註冊才真的寄；60 秒內重按也不報錯，只是不重寄。"""
     email = norm_email(email)
+    if not valid_email(email):
+        raise AuthError(BAD_EMAIL)
     with _conn() as c:
         u = _user(c, email)
         if not u or not u["verified"]:
-            raise AuthError(NO_USER)
-        _send_code(c, email, "reset")
+            return
+        try:
+            _send_code(c, email, "reset")
+        except AuthError as e:
+            if e.code != WAIT:
+                raise
 
 
 def reset_password(email, code, new_pw):
     email = norm_email(email)
-    if len(new_pw or "") < PW_MIN:
-        raise AuthError(SHORT_PW)
+    check_pw(new_pw)
     with _conn() as c:
         u = _user(c, email)
         if not u:
-            raise AuthError(NO_USER)
+            raise AuthError(BAD_CODE)              # 沒註冊的 email 也只說驗證碼不對
         _use_code(c, email, "reset", code)
         c.execute("UPDATE users SET pw_hash=? WHERE id=?", (_hash_pw(new_pw), u["id"]))
         c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))      # 其他裝置一律登出
