@@ -203,3 +203,4 @@ python rag_core.py build --incremental              # 補向量索引；額度�
 | 12/15 | 郭昭佑＋Claude | 依老師繳交公告檢查 repo：分工表草稿（`docs/CONTRIBUTIONS.md`，從 git 紀錄整理，比例待確認）、12/18 回饋紀錄表（`docs/FEEDBACK_1218.md`）、README 安裝步驟；海報 QR 驗證可開；benchmark LLM 模式重跑 38/38；程式沒改 |
 | 12/16 | 郭昭佑＋Claude | 分工表依 nico 回覆更新（張齊祐報告與海報、林軒宏報告，其餘待確認）；新增張齊祐、林軒宏 12/18 講稿 `docs/DEMO_SCRIPTS.md` |
 | 12/18 | nico＋Claude | TUF 筆電更新到 main 最新版（e723f36）並 pm2 重啟；course.kuocy.com 確認為 LLM 模式、4,909 門。程式沒改，細節見 WORKLOG |
+| 12/20 | nico＋Claude | 課表重複加入同一門課會提示（含一次貼多個課號、聊天室貼清單）；183 項測試；未 push |

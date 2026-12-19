@@ -680,6 +680,24 @@ check("預設學期的 MCP Server 不受影響", hub.read_resource("courses://st
 terms.DATA = _orig_data
 _sh.rmtree(_tdir, ignore_errors=True)
 
+print("38. 課表重複加入：不會加第二次，而且會提示學生")
+import ast as _ast  # noqa: E402
+_src = (Path(__file__).resolve().parents[1] / "src" / "app.py").read_text(encoding="utf-8")
+_fn = next(n for n in _ast.parse(_src).body if isinstance(n, _ast.FunctionDef) and n.name == "tt_add")
+_toasts, _ids = [], [749446]
+class _St:
+    @staticmethod
+    def toast(msg): _toasts.append(msg)
+_ns = {"st": _St, "t": _i18n.t, "i18n": _i18n, "LANG": "zh", "TT_MAX": 12,
+       "tt_ids": lambda: _ids, "tt_course": lambda cid: {"id": cid, "name": "程式設計概論"}}
+exec(compile(_ast.Module(body=[_fn], type_ignores=[]), "app.py", "exec"), _ns)
+_ns["tt_add"](749446)
+check("同一門課再加一次 → 課表還是 1 門", _ids == [749446], _ids)
+check("同一門課再加一次 → 有提示「已經在課表裡了」", _toasts and "已經在課表裡" in _toasts[-1], _toasts)
+_ns["LANG"] = "en"; _ns["tt_add"](749446)
+check("英文介面也有提示", _toasts and "Already in your timetable" in _toasts[-1], _toasts)
+check("「其中 N 門已經在課表裡」中英文都有", "2" in _i18n.t("zh", "tt_bulk_already", n=2) and "2" in _i18n.t("en", "tt_bulk_already", n=2))
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)
