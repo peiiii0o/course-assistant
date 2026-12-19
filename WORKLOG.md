@@ -81,6 +81,18 @@
 
 ---
 
+## 2026-12-20 00:55｜郭昭佑的 TUF 筆電｜Claude
+
+### 做了什麼（nico 要求：全部合進 main 並 push）
+- TUF 從分支 `claude/project-thread-ohzbh3` 切回 `main`，快轉到 origin/main（f7d83c4，含學期切換和「課表重複加入要提示」）。
+- TUF 本機兩筆紀錄 commit（ff56216、133fa80）的內容已經寫在上面 12/20 00:50 那段，重複所以沒合進 main；分支留在 TUF 本機。
+- `tests/test_system2.py` 通過 183、失敗 0；`pm2 restart course-assistant`。網站 115-1：LLM、4,909 門、向量 4,909；115-2：4,576 門、向量 4,576。
+- **登入功能（c3d210e 起，之後合進 main）還沒部署到 TUF**：TUF 停在 f7d83c4，等 nico 說要上再 `git pull`＋重啟。
+- TUF 上的 115-2 檔案：`data/courses_115-2.db`、`data/vector_index_115-2.npz`（不在 git）。
+- 之後更新 TUF：`git pull` → `.venv\Scripts\python -m pip install -r requirements.txt` → `pm2 restart course-assistant`。
+
+---
+
 ## 2026-12-20 00:50｜郭昭佑的 Mac｜Claude｜12/19 上線、驗收、兩輪防呆檢查
 
 ### 115-2 上線（course.kuocy.com）
