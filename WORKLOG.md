@@ -6,6 +6,16 @@
 
 ---
 
+## 2026-12-20 01:10｜郭昭佑的 TUF 筆電｜Claude
+
+### 做了什麼（nico 選「先填 Gmail 再整個更新」）
+- nico 自己在 TUF 的 `.env` 填了 `SMTP_HOST`／`SMTP_PORT`／`SMTP_USER`／`SMTP_PASSWORD`／`MAIL_FROM`（Gmail 應用程式密碼，AI 沒看到內容）；備份在 scratchpad。用 smtplib 登入 Gmail 測過可以登入（沒寄信）。
+- `git pull` 到 main 960288b（登入功能＋問答修正），requirements 沒變；測試通過 230、失敗 0；`pm2 restart course-assistant`。
+- 網站：右上角有「登入／註冊」；115-1 LLM、4,909 門（向量 4,909）；115-2 4,576 門（向量 4,576）。
+- 實際註冊寄信：請 nico 自己在網站上註冊一次確認收得到驗證碼（AI 沒代建帳號）。帳號存在 TUF 的 `data/users.db`（不上傳）。
+
+---
+
 ## 2026-12-20 01:30｜郭昭佑的 Mac｜Claude｜修第二輪防呆的 4 個問題（nico 要求）
 
 ### 改了什麼（`src/router_agent.py`）
