@@ -698,6 +698,38 @@ _ns["LANG"] = "en"; _ns["tt_add"](749446)
 check("英文介面也有提示", _toasts and "Already in your timetable" in _toasts[-1], _toasts)
 check("「其中 N 門已經在課表裡」中英文都有", "2" in _i18n.t("zh", "tt_bulk_already", n=2) and "2" in _i18n.t("en", "tt_bulk_already", n=2))
 
+print("39. 第二輪防呆（12/20）：課號問題不被 LLM 改寫、英文否定範圍、「第 N 節」、課名＋這門課")
+_a = Assistant(hub=hub, llm=FakeLLM([plan("filter_courses", req_type="選修"), "以下是選修課。",
+                                      plan("list_sections", name="749446"), "這門課 3 學分。"]), log=False)
+_a.ask("有哪些選修課")
+_r = _a.ask("749446 幾學分？")
+_rt = next(s for s in _r["steps"] if s["step"] == "router")
+check("上一輪列過清單後問「749446 幾學分」→ 規則直接 get_course（不讓 LLM 當課名查）",
+      _rt["calls"] == [{"tool": "get_course", "args": {"course_id": 749446}}], _rt)
+check("…而且不是查無資料", "查無資料" not in _r["answer"], _r["answer"][:80])
+import router_agent as _ra  # noqa: E402
+_args, _un = _ra.parse_time_conditions("課 沒有期末考 星期一？")
+check("「沒有期末考 星期一」→ 要星期一（否定的是期末考）", _args.get("weekday") == 1 and "exclude_weekdays" not in _args, _args)
+_args, _un = _ra.parse_time_conditions("不想星期五晚上上課")
+check("「不想星期五晚上上課」仍然是排除星期五晚上", _args.get("exclude_weekdays") == [5], _args)
+_args, _un = _ra.parse_time_conditions("沒有星期一考試的課")
+check("「沒有星期一考試的課」→ 否定的是星期一（不被考試規則吃掉）", _args.get("exclude_weekdays") == [1], _args)
+_r = run(FakeLLM([plan("filter_courses", period="晚上"), "晚上的課。"]), "第 99 節的課")
+check("「第 99 節的課」→ 說明只能用早上／下午／晚上，不列課",
+      "早上" in _r["answer"] and "[" not in _r["answer"], _r["answer"][:80])
+check("LLM 自己加的 period（問題沒提到時段）會被刪掉",
+      _ra._ground_value("period", "晚上", "第 99 節的課", catalog, {})[0] is None)
+check("問題有提到晚上時 period=晚上 照用", _ra._ground_value("period", "晚上", "星期五晚上的課", catalog, {})[0] == "晚上")
+_nm = next(n for n in catalog["course_names"] if 2 <= len(n) <= 6 and n.isalpha())
+_a = Assistant(hub=hub, llm=FakeLLM([plan("filter_courses", req_type="選修"), "以下是選修課。",
+                                      plan("search_courses", query="x"), "查無資料"]), log=False)
+_a.ask("有哪些選修課")
+_r = _a.ask(f"{_nm}這門課有期末考嗎")
+_rt = next(s for s in _r["steps"] if s["step"] == "router")
+check(f"列過清單後問「{_nm}這門課有期末考嗎」→ 查「{_nm}」，不反問是哪一門",
+      _rt["calls"] == [{"tool": "list_sections", "args": {"name": _nm}}], _rt)
+check("「這門課有期末考嗎」（沒有課名）仍然是追問", _ra.is_followup_question("這門課有期末考嗎", catalog))
+
 print(f"\n通過 {passed}，失敗 {failed}")
 hub.close()
 sys.exit(1 if failed else 0)

@@ -78,9 +78,25 @@ def is_followup_question(q, catalog=None):
     if any(w in q for w in NEW_QUERY_WORDS):
         return False
     explicit = any(w in q.replace("其它", "") for w in FOLLOWUP_WORDS)
+    if explicit and named_before_pronoun(q, catalog):
+        return False
     if explicit:
         return True
     return q.startswith("那") and len(q) <= 14 and not has_new_conditions(q, catalog)
+
+
+def named_before_pronoun(q, catalog):
+    """「老子這門課會教什麼」：「這門／那門」前面緊接著資料庫裡的課名 → 是在問那門課，不是追問上一輪。
+    12/20 實測：上一輪列了 10 門課後問這句，系統反問「是哪一門」。"""
+    names = (catalog or {}).get("course_names", [])
+    for w in ("這一門", "那一門", "這門", "那門", "這堂", "那堂"):
+        i = q.find(w)
+        if i > 0:
+            head = q[:i].rstrip("「」『』 ")
+            hits = [n for n in names if len(n) >= 2 and head.endswith(n)]
+            if hits:
+                return max(hits, key=len)
+    return None
 
 
 def pick_from_last(question, last_courses):
@@ -151,6 +167,10 @@ def parse_time_conditions(q):
                     + [c.find(t) for t in ctypes] or [len(c)])
         if neg and neg.start() > first:
             neg = None
+        # 「沒有期末考 星期一」（英文 "no final exam on Monday" 轉出來的）：否定的是考試，不是星期一（12/20 實測）
+        if neg and not DAY_LIST_RE.match(c[neg.end():].lstrip()) and \
+                re.match(r"\s*[^\s，,]{0,4}?(考|報告|作業)", c[neg.end():]):
+            neg = None
         if neg and (days or period):
             exclude_days += [d for d in days if d not in exclude_days]
             exclude_period = exclude_period or period
@@ -213,6 +233,25 @@ def rule_route(question, catalog, last_ids=(), last_courses=()):
     if picked:
         return {"calls": [{"tool": "get_course", "args": {"course_id": int(picked["id"])}}],
                 "reason": f"從上一輪列出的課中選定 [{picked['id']}] {picked.get('name', '')}"}
+
+    # 問題裡只有一個課號 → 直接查那門課。12/20 實測：上一輪列過清單後問「749446 幾學分？」，
+    # LLM 把課號當課名呼叫 list_sections(name="749446") → 查無資料
+    # 「老子這門課會教什麼」→ 查名字叫「老子」的課（課名只有兩個字，下面的課名比對會略過）
+    named = named_before_pronoun(q, catalog)
+    if named:
+        return {"calls": [{"tool": "list_sections", "args": {"name": named}}], "fixed": True,
+                "reason": f"問題指定了課名「{named}」"}
+    # 「第 3 節的課」：目前的工具不能用單一節次篩選，不猜（12/20 實測：LLM 把「第 99 節」寫成 period=晚上）
+    m = re.search(r"第\s*([0-9０-９]+|[一二三四五六七八九十]+)\s*節", q)
+    if m:
+        return {"calls": [], "reason": f"問題要用「{m.group(0)}」篩選，目前的工具只能用早上／下午／晚上篩選",
+                "clarify_text": f"目前只能用早上（D1–D4）、下午（D5–D8）、晚上（E 節）篩選，沒辦法只查「{m.group(0)}」。"
+                                "請改用這三個時段問我，例如「星期三早上的課」。"}
+    ids = set(re.findall(r"(?<!\d)(\d{6})(?!\d)", q))
+    if len(ids) == 1:
+        cid = int(ids.pop())
+        return {"calls": [{"tool": "get_course", "args": {"course_id": cid}}],
+                "reason": f"問題指定了課號 {cid}，直接查詢"}
 
     # 追問：用上一輪的課號；上一輪有好幾門課時，不猜，請使用者指定
     followup = is_followup_question(question, catalog)
@@ -408,6 +447,10 @@ def _ground_value(key, value, question, catalog, rule_args):
     v = value.strip()
     if key == "req_type" and "還是" in question:
         return None, f"req_type「{v}」：問題是在問必修還是選修，不是篩選條件 → 刪除"
+    if key in ("period", "exclude_period") and v in dict(PERIOD_WORDS) and \
+            not re.search(dict(PERIOD_WORDS)[v], question):
+        fix = rule_args.get(key)
+        return fix, f"{key}「{v}」問題裡沒有提到這個時段 → {fix or '刪除'}"
     if key in ENUMS:
         if v in ENUMS[key]:
             return v, None
@@ -540,7 +583,8 @@ def route(question, tools, catalog, llm=None, last_courses=(), terms=None):
     rule_plan = rule_route(question, catalog, last_ids, last_courses)
 
     # 追問（它、那門…）由規則處理：課號來自上一輪的工具結果，不讓 LLM 重寫
-    is_followup = (rule_plan.get("clarify") or rule_plan.get("need_course") or rule_plan.get("unsupported")
+    is_followup = (rule_plan.get("clarify") or rule_plan.get("clarify_text") or rule_plan.get("need_course")
+                   or rule_plan.get("unsupported") or rule_plan.get("fixed")
                    or any(c["tool"] == "get_course" for c in rule_plan["calls"])
                    # 否定的時段（「不想星期五晚上」）由規則處理：實測 LLM 會把它寫成 weekday=5, evening=true
                    or any(k in c["args"] for c in rule_plan["calls"]
